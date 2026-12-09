@@ -19,6 +19,7 @@
 // who chose it, so `atelier report`, `rate`, `fix` and `keep` read it as any other run.
 
 import { STORY_FOLLOW_UP } from '../core/direct/story.js';
+import { STRENGTH_READ } from '../core/direct/strength.js';
 import { STYLE_READ, STYLE_ANSWERS_MAX, styleGroups, styleItems, answerItems, styleNote, styleLines, type StyleReading } from '../core/direct/style.js';
 import * as store from '../core/state/store.js';
 import { sha } from '../core/state/receipt.js';
@@ -38,7 +39,7 @@ import { catalogueOf, titleOf, withinBudget, PIECE_BUDGET_CHARS, type Piece } fr
 import { PIECE_ROUTE, voiceOnly, type Route } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { correctionsOf } from '../core/direct/kept.js';
-import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, ALSO_ID, NO_STORY_NOTE, editorNote, askOf, storyMissing, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
+import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, ALSO_ID, NO_STORY_NOTE, STORY_AS_TOLD_NOTE, editorNote, askOf, storyMissing, storyGiven, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
 import { cardLine, cardSaid, type PurposeCard } from '../core/direct/card.js';
 import { writtenAsSentences, copiedRecord } from '../core/loop/material-points.js';
 import { readAnswers, pickedOption, materialShown, type Question } from '../core/loop/questions.js';
@@ -57,7 +58,7 @@ import type { Entry } from '../core/eval/record.js';
 import { acts, type VerifyReport } from '../core/observers/verify.js';
 import { recordHead } from '../core/eval/certificate.js';
 import { checksFor } from './checks.js';
-import { contextReaderClient, contextReaderModel, evidenceReaderClient, evidenceReaderModel, driftReaderClient, driftReaderModel, flag, numericFlag, argv } from './runtime.js';
+import { contextReaderClient, contextReaderModel, evidenceReaderClient, evidenceReaderModel, driftReaderClient, driftReaderModel, claimReaderClient, claimReaderModel, flag, numericFlag, argv } from './runtime.js';
 import { asText } from '../core/discovery/text.js';
 import type { Voice } from '../core/compiler/voice.js';
 import { pointsWithRates } from '../core/compiler/moves.js';
@@ -529,7 +530,9 @@ export async function runDirect(given: DirectContext) {
   if (route.keepWording && writtenAsSentences(c.material)) c.detail(`The material's wording is kept as written ("${route.keepWording}").`);
   // asked for their story and given none: the writer is told to make the point without one of its own making
   const noStory = storyMissing(asking.questions, asking.answers);
-  const variable = taskBlock({ intent: asking.note, material: c.material, points: asPoints && process.env.ATELIER_QUOTES_TO_WRITER === '1' ? 'quotes' : asPoints, task: c.asked, rules, method, settled: [said, voiceRun ? VOICE_ONLY_NOTE : '', lengthGuide, noStory ? NO_STORY_NOTE : ''].filter((x) => x.trim()).join('\n\n') });
+  // given their story: told as they told it, nothing added to what happened
+  const ownStory = storyGiven(asking.answers);
+  const variable = taskBlock({ intent: asking.note, material: c.material, points: asPoints && process.env.ATELIER_QUOTES_TO_WRITER === '1' ? 'quotes' : asPoints, task: c.asked, rules, method, settled: [said, voiceRun ? VOICE_ONLY_NOTE : '', lengthGuide, noStory ? NO_STORY_NOTE : '', ownStory ? STORY_AS_TOLD_NOTE : ''].filter((x) => x.trim()).join('\n\n') });
   c.detail(`Written from ${shown.length} of ${catalogue.length} piece(s) of the author's${route.kind ? `, as ${route.kind}` : ''} (${decided.by === 'model' ? 'chosen by a reading of the request' : `chosen by shared words: ${decided.why ?? 'no reading'}`}): ${shown.map((p) => titleOf(p.text)).join('; ')}.`);
 
   // HOW THE AUTHOR WRITES, read on the text after the draft (core/direct/style.ts): the habits the build read from their
@@ -585,6 +588,8 @@ export async function runDirect(given: DirectContext) {
   const listedHere: ToCheck[] = [];
   // why the review's piece was set aside on this run (it broke a rule the draft held, and the repair did not mend it)
   let reviewOff = ''; let reviewBroke: string[] = [];
+  // what the piece says beyond what the author gave, read where they gave their story; null where it was not read
+  let added: { sentence: string; says: string }[] | null = null; let strengthUsd = 0;
   const refine = async (draft: string): Promise<{ output: string; repair: RepairRecord | null }> => {
     draftText = draft;
     let output = draft;
@@ -602,7 +607,7 @@ export async function runDirect(given: DirectContext) {
           drift = { by: d.by, reader: d.reader, sentences: d.value.drift ?? [] };
         }
         const styleNoteNow = steer ? styleNote(styleOf, read?.found ?? [], drift?.sentences ?? []) : '';
-        const again = await prose(c.client, budget, stable, variable, reviewAsk(draft, { material: c.material, edits: corrections, rules, method, style: styleNoteNow, answered: asking.answers.length > 0, noStory }), effort, 'emit_review');
+        const again = await prose(c.client, budget, stable, variable, reviewAsk(draft, { material: c.material, edits: corrections, rules, method, style: styleNoteNow, answered: asking.answers.length > 0, noStory, storyGiven: ownStory }), effort, 'emit_review');
         // A REVIEW RETURNS THE PIECE, REVISED. Asked to change only what needs changing, a reply under half the draft's
         // words is no revision of it (a remark about the draft, a fragment): the draft is delivered, and it is said.
         const [was, now] = [wordsWritten(draft), wordsWritten(again.piece)];
@@ -703,6 +708,15 @@ export async function runDirect(given: DirectContext) {
         else if (first) style = first;
       }
     }
+    // SAID MORE THAN THEY TOLD (core/direct/strength.ts): where the author gave their story, the delivered piece is read
+    // against everything they gave for a reason, an event or a claim beyond it. Listed under the piece; nothing changed.
+    if (ownStory && !argv.includes('--no-style')) {
+      const sb: Budget = { spentUsd: 0, capUsd: Math.max(0, Math.min(0.3, budget.capUsd - budget.spentUsd)), maxCalls: 1 };
+      const given = [c.asked, ...asking.answers.map((a) => a.answer), materialText].filter((x) => x.trim()).join('\n\n');
+      const d = await readContext(STRENGTH_READ, { piece: output, given }, claimReaderClient(), claimReaderModel(), sb, 'other');
+      strengthUsd += sb.spentUsd;
+      added = d.by === 'model' ? d.value.found.map((f) => ({ sentence: f.sentence, says: f.says })) : null;
+    }
     return { output, repair: { ...more, passes, violatedBefore, violatedAfter: violated, originalOutputHash: sha(draft), draft, claimsToCheck: toCheck.map((t) => t.sentence),
       // what the repair said it did (a rewrite, or a mechanical fix without a model) is kept in its own words
       why: fixedHow ? `written directly from the author's pieces and reviewed once; ${fixedHow}` : passes ? `written directly from the author's pieces and reviewed once; the sentences breaking ${violatedBefore.join(', ')} were rewritten` : 'written directly from the author\'s pieces, reviewed once; the checks are listed beside the piece, nothing was changed by them' } };
@@ -716,7 +730,7 @@ export async function runDirect(given: DirectContext) {
     // only a reading of the delivered piece says what it carries: a draft's reading kept in its place says nothing
     const read = at >= 0 && style?.on === 'piece' ? style.found.find((f) => f.id === `a${at + 1}`) : undefined;
     return { asked: true, answered, passed: (asking.passed ?? []).includes('record') || Boolean(asking.storySkipped), ...(asking.followUp ? { followUp: true as const } : {}),
-      present: answered ? read?.held ?? null : false, ...(read?.quote ? { quote: read.quote } : {}) };
+      present: answered ? read?.held ?? null : false, ...(read?.quote ? { quote: read.quote } : {}), ...(added ? { added } : {}) };
   };
   const direct = (): DirectRecord => { const story = storyOf(); return { version: DIRECT_VERSION, asked: c.asked, from: catalogue.length,
     pieces: shown.map((p) => ({ id: p.id, title: titleOf(p.text), kept: p.kept })),
@@ -758,7 +772,7 @@ export async function runDirect(given: DirectContext) {
   for (const l of inferredLines(inferred)) c.say(l);
   if (!review.ran && review.why) c.detail(`Self-review: not run (${review.why}).`);
   if (draftText && draftText !== rec.output) c.detail('The self-review revised the first draft; the first draft is kept on the record.');
-  const spent = Math.max(budget.spentUsd + routeBudget.spentUsd + styleBudget.spentUsd, processSpentUsd() - c.spentBefore);
+  const spent = Math.max(budget.spentUsd + routeBudget.spentUsd + styleBudget.spentUsd + strengthUsd, processSpentUsd() - c.spentBefore);
   // THE EVALUATION OF THIS RUN, as every run has one (cli/eval-run.ts): stored beside the record, carried by --json, read
   // by report, rate, eval and reproduce. Fault-isolated: it never costs the person the piece.
   let evaluation: EvalSummary | null = null;

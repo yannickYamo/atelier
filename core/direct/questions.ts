@@ -186,6 +186,17 @@ export function editorNote(answers: readonly { readonly id: string; readonly ans
  */
 export const NO_STORY_NOTE = 'The author gave no story of their own for this piece. Write nothing as something the author or their team lived, did, saw, measured or said beyond what is given above: no anecdote, no "I once", no figure of theirs. Make the point from what is given.';
 
+/**
+ * THEIR STORY, AS THEY TOLD IT. Given a story, the writer dressed it: a scene, a reaction, a habit of the author's that
+ * they never said ("We did this for three sprints before anyone said out loud…" from "it took three sprints"; "Every one
+ * of my promotions followed this pattern"), on 10 of 11 pieces of a study of 9 Dec. Where it goes and how it is told
+ * are the writer's; what happened is the author's.
+ */
+export const STORY_AS_TOLD_NOTE = 'The author\'s story is theirs as they told it. Choose where it goes and how it is told, but add nothing to it they did not say: no event, person, number, result, reaction, feeling or habit of theirs beyond their words.';
+
+/** Whether the author gave their story for this piece: the writer is told STORY_AS_TOLD_NOTE and the review holds the piece to it. */
+export const storyGiven = (answers: readonly { readonly id: string; readonly answer: string }[]): boolean => answers.some((a) => a.id === 'record' && a.answer.trim() !== '');
+
 /** Whether a run asked the author for their story and has none: the writer is told NO_STORY_NOTE and the review takes out any made up. */
 export const storyMissing = (asked: readonly { readonly id: string }[], answers: readonly { readonly id: string; readonly answer: string }[]): boolean =>
   asked.some((q) => q.id === 'record') && !answers.some((a) => a.id === 'record' && a.answer.trim());

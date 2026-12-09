@@ -15,7 +15,7 @@ import { PIECE_ROUTE, voiceOnly } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, reviewAsk, rulesBlock, EDITS_SHOWN, RULES_SHOWN, DIRECT_POINTS_NOTE, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { editPairs, correctionsOf, sentencesOf, MAX_PAIRS, type KeptPiece } from '../core/direct/kept.js';
 import { directWhyNot, builtPieces } from '../cli/direct.js';
-import { NO_STORY_NOTE } from '../core/direct/questions.js';
+import { NO_STORY_NOTE, STORY_AS_TOLD_NOTE } from '../core/direct/questions.js';
 import { argv } from '../cli/runtime.js';
 import type { StandardVersion } from '../core/state/canonical-state.js';
 import type { Voice } from '../core/compiler/voice.js';
@@ -645,19 +645,37 @@ describe('a run through the binary, written the direct way', () => {
       record: { statedIn: 'NONE', quote: null, ask: 'When did you first see your notes outlive an app?', options: [] }, reader: STATED_REQ } };
     const STORY = 'record=I lost a year of notes when my app shut down in 2023';
     // carried: the answer is read on the piece and held with the piece's own words
-    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_style_read: { items: [{ id: 'a1', held: true, quote: 'That is the whole trade.' }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
+    // the piece says more than they gave: "for a week" is in nothing they gave
+    const ADDED = { found: [], notGiven: [{ sentence: 'I ran both for a week on the same notes.', says: 'for a week', given: '', how: 'made up' }], unsure: [] };
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED, emit_style_read: { items: [{ id: 'a1', held: true, quote: 'That is the whole trade.' }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
     const m0 = await mark();
     const carried = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', '--answers', STORY, ...BACKEND()).out);
-    expect((carried.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: true, passed: false, present: true, quote: 'That is the whole trade.' });
+    expect((carried.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: true, passed: false, present: true, quote: 'That is the whole trade.',
+      added: [{ sentence: 'I ran both for a week on the same notes.', says: 'for a week' }] });
+    // the writer and the review are told the story is theirs as they told it
+    const told = await plainSince(m0);
+    expect(textOf(told[0])).toContain(STORY_AS_TOLD_NOTE);
+    expect(textOf(told[1])).toContain('take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say');
+    // the reading of what was added is shown all they gave: their story among it
+    const strength = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger').map(textOf);
+    expect(strength).toHaveLength(1);
+    expect(strength[0]).toContain('I lost a year of notes when my app shut down in 2023');
     // the answer and the habit were each read in a call of their own
     const reads = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_style_read').map(textOf);
     expect(reads).toHaveLength(2);
     expect(reads.filter((t) => t.includes('[a1]') && !t.includes('[h1]'))).toHaveLength(1);
     expect(reads.filter((t) => t.includes('[h1]') && !t.includes('[a1]'))).toHaveLength(1);
     // lost: not held in the piece, and the line under it says so
-    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_style_read: { items: [{ id: 'a1', held: false, quote: null }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED, emit_style_read: { items: [{ id: 'a1', held: false, quote: null }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
     const lost = s.run('run', 'Compare Logseq and Craft for my notes, again.', '--skill', 'posts', '--with', 'notes=notes.md', '--claims', 'pattern', '--answers', STORY, ...BACKEND());
     expect(lost.out).toContain('Your story didn\'t make it into the piece: atelier fix "use my story about …"');
+    expect(lost.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
+    // no story given: nothing is read for what was added
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED } });
+    const m1 = await mark();
+    const none = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft, with no story.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', ...BACKEND()).out);
+    expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(0);
+    expect((none.direct as unknown as { story: { added?: unknown } }).story.added).toBeUndefined();
   }, 180_000);
 
   it('a fact only one of the author\'s pieces held is rewritten where it stands to state only what was given', async () => {

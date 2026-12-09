@@ -534,6 +534,13 @@ export const evidenceReaderClient = (): InferenceClient | null => {
  * backend the context reader.
  */
 export const DRIFT_READER_DEFAULT = 'claude-opus-5-5';
+/**
+ * WHO READS THE PIECE AGAINST WHAT THE AUTHOR GAVE for anything said beyond it (core/direct/strength.ts): Opus 5.5 on
+ * Anthropic. Sonnet 5.5 listed 0 to 7 sentences a piece, about half noise; Opus 5.5 listed 0 to 2, each worth seeing, and
+ * 12 of 12 planted. Elsewhere, the context reader.
+ */
+export const claimReaderModel = (): string | null => (providerFor('discovery') === 'anthropic' ? DRIFT_READER_DEFAULT : contextReaderModel());
+export const claimReaderClient = (): InferenceClient | null => { const m = claimReaderModel(); return m && canReach('discovery') ? clientFor(m) : null; };
 export const driftReaderModel = (writer: string): string | null =>
   providerFor('discovery') === 'anthropic' ? (writer === DRIFT_READER_DEFAULT ? EVIDENCE_READER_DEFAULT : DRIFT_READER_DEFAULT) : contextReaderModel();
 export const driftReaderClient = (writer: string): InferenceClient | null => {

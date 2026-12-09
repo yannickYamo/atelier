@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Your story is told as you told it: the writer chooses where it goes and how it is told, and adds no event, person, number, reaction or habit of yours you did not say; the review takes out any it did. Where you gave your story, each sentence that still says more than you gave is listed under the piece: `Said more than you told me: "…"`.
 - How you write is read on the piece in a call per kind: your answers, your method's steps, then your habits. Read in one call, the answers and steps listed after the habits went mostly unread, so whether your story made it into the piece was never known.
 - Before a piece, Atelier asks for your story: a moment you lived that shows the point (a mistake, a number you measured, a moment you changed your mind), asked about this piece's point and never suggested. If the answer is too thin to write from, it asks one follow-up about the same moment. A fact in your notes counts as your story only where it is told in the first person, as something you or your team lived. Skip it and the piece makes its point without a story made up as yours, and one line under it says so; a story you gave that didn't make it into the piece is said the same way. The installed skill asks the same way in Claude Code.
 - What you answered tells the writer what the piece says, never how it is built: its shape, rhythm and paragraphs come from your pieces.

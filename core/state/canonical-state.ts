@@ -719,7 +719,9 @@ export interface DirectRecord {
    * asked at the terminal, and whether the piece carries it (`present`: the style reading's quote found in the piece;
    * null where it was not read; false where none was given).
    */
-  readonly story?: { readonly asked: true; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string };
+  readonly story?: { readonly asked: true; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string;
+    /** where they gave it: each sentence of the piece that says more than they gave (core/direct/strength.ts), with the words that go further */
+    readonly added?: readonly { readonly sentence: string; readonly says: string }[] };
   /**
    * How the author writes, read on the text (core/direct/style.ts): their always-or-often habits and the steps of their
    * method no check reads, each held, not held or not read. `on` is the text read (the first draft when `steered`, the

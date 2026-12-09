@@ -447,7 +447,10 @@ say what you lived. A line of your notes counts as your story only where it tell
 from gets one follow-up about the same moment (the same question, not a fourth); what you add is kept with your first
 answer. Skip it, and the piece makes its point from what you
 gave, with nothing written as something you lived that you did not say; one line under the piece says your story is
-not in it. A story you gave that the piece does not carry is said the same way.
+not in it. A story you gave that the piece does not carry is said the same way. A story you give is told as you told
+it: the writer chooses where it goes and how it is told, and adds nothing to what happened; each sentence that still
+says more than you gave is listed under the piece (`Said more than you told me: "…"`), read by Opus where you use
+Anthropic.
 
 Under the piece, each of your rules is said under what was found: held, not held, found by a check not yet qualified on
 your examples (it blocks nothing), and the steps no check reads, which are yours to judge (read below when how you write is read).

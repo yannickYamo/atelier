@@ -72,8 +72,12 @@ export const SAID = {
 export const STORY_SAID = {
   none: 'No story of yours in this one. Add one: atelier fix "add the time I…"',
   lost: 'Your story didn\'t make it into the piece: atelier fix "use my story about …"',
+  added: 'Said more than you told me: ',
 } as const;
-export interface StoryFinding { readonly asked: boolean; readonly answered: boolean; readonly passed: boolean; readonly present: boolean | null }
+/** Each sentence that says more than the author gave, one line each, quoted: theirs to keep or fix. */
+export const addedLines = (s: StoryFinding | null | undefined): string[] =>
+  (s?.added ?? []).map((a) => `${STORY_SAID.added}"${a.sentence.length > 120 ? `${a.sentence.slice(0, 117)}…` : a.sentence}"`);
+export interface StoryFinding { readonly asked: boolean; readonly answered: boolean; readonly passed: boolean; readonly present: boolean | null; readonly added?: readonly { readonly sentence: string }[] }
 export const storyLine = (s: StoryFinding | null | undefined): string | null =>
   !s?.asked ? null : s.answered ? (s.present === false ? STORY_SAID.lost : null) : s.passed ? STORY_SAID.none : null;
 
@@ -88,6 +92,8 @@ export const AFTER_PIECE_MAX = 4;
 export function afterPieceLines(r: Pick<EvaluationRecord, 'entries'>, spans: ReadonlyMap<string, readonly Pick<Span, 'text'>[]>, report: string, story?: StoryFinding | null): string[] {
   const items = [
     ...r.entries.filter((e) => kindOf(e) === 'broken' && e.id !== 'specifics').map((e) => `${SAID.broken}${said(e)}`),
+    // what the piece says beyond what they told, before the names and figures: it is their own story it speaks for
+    ...addedLines(story),
     ...r.entries.filter((e) => e.id === 'specifics' && (kindOf(e) === 'look' || kindOf(e) === 'broken')).flatMap((e) => {
       const at = spans.get(e.id) ?? [];
       // with no sentence to quote, one plain line and where the list is, never the check's own wording
