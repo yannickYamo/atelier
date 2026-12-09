@@ -245,7 +245,7 @@ only they can say: their point and why now, what the piece must do for them, and
 that shows the point (a mistake, a number they measured, a moment they changed their mind), asked about this piece's
 point. Give a suggested answer where the notes give one, say that "ok" takes the suggestions, then wait. Never suggest
 their story. If it comes back too thin to write from (fewer than two of a who, a when, a number or a turn), ask one
-follow-up about that same moment, once, still within the three questions. Do not ask what the request or notes already say, or a choice among what was given (which point leads,
+follow-up about that same moment, once: it is the same question, not a fourth. Do not ask what the request or notes already say, or a choice among what was given (which point leads,
 the opening, the order, the length): those are yours. If they say "just write", decide and write. If they give no
 story, write none as theirs: no anecdote, figure or quote of theirs that they did not give.
 

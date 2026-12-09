@@ -442,8 +442,10 @@ was given for: run that request again and it reaches the writer without being as
 
 One of the questions is your story: a moment you lived that shows the point (a mistake, a number you measured, a
 moment you changed your mind). It is asked about this piece's point, with no suggestion, because nothing you gave can
-say what you lived. At a terminal, an answer too thin to write from gets one follow-up about the same moment, still
-inside the three; what you add is kept with your first answer. Skip it, and the piece makes its point from what you
+say what you lived. A line of your notes counts as your story only where it tells such a moment in the first person
+("I", "we", "my team"); a general fact does not, and the question is asked. At a terminal, an answer too thin to write
+from gets one follow-up about the same moment (the same question, not a fourth); what you add is kept with your first
+answer. Skip it, and the piece makes its point from what you
 gave, with nothing written as something you lived that you did not say; one line under the piece says your story is
 not in it. A story you gave that the piece does not carry is said the same way.
 

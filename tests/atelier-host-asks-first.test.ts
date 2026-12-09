@@ -27,7 +27,7 @@ describe('before the host writes', () => {
   });
   it('asks for a moment they lived, follows up once on a thin one, and writes no story as theirs when they gave none', () => {
     expect(s).toMatch(/their story: a moment they lived that shows the point \(a mistake, a number they measured, a moment they changed their mind\)/);
-    expect(s).toMatch(/fewer than two of a who, a when, a number or a turn\), ask one follow-up about that same moment, once, still within the three questions/);
+    expect(s).toMatch(/fewer than two of a who, a when, a number or a turn\), ask one follow-up about that same moment, once: it is the same question, not a fourth/);
     expect(s).toMatch(/If they give no story, write none as theirs/);
   });
 });

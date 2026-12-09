@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type * as store from '../core/state/store.js';
 import type * as ReadingModule from '../core/inference/reading.js';
-import { EDITOR_QUESTIONS, EDITOR_LABEL, EDITOR_SYSTEM, NO_STORY_NOTE, storyMissing } from '../core/direct/questions.js';
+import { EDITOR_QUESTIONS, EDITOR_LABEL, EDITOR_SYSTEM, NO_STORY_NOTE, STORY_ASK, storyMissing, firstPerson, type EditorInput } from '../core/direct/questions.js';
 import { STORY_FOLLOW_UP } from '../core/direct/story.js';
 import { reviewAsk } from '../core/direct/prompt.js';
 import { answerItems, STORY_READ_MAX } from '../core/direct/style.js';
@@ -47,7 +47,7 @@ describe('the question asks for a moment the author lived', () => {
     expect(EDITOR_SYSTEM).toContain('never suggest or hint at a story');
   });
   it('the new wording is read again, never replayed from a reading kept under the old one', () => {
-    expect(EDITOR_QUESTIONS.version).toBe('8');
+    expect(EDITOR_QUESTIONS.version).toBe('9');
   });
   it('on the brief, the labels line up beside "Your story"', () => {
     expect(briefLines([], [{ id: 'point', answer: 'Tools die' }, { id: 'record', answer: 'In March we lost a year of notes' }]))
@@ -57,6 +57,32 @@ describe('the question asks for a moment the author lived', () => {
     const g = EDITOR_QUESTIONS.ground({ fields: { record: { statedIn: 'NONE', quote: null, ask: 'When did you see it?', options: ['a made-up story', 'another'], default: 'a made-up story' } } },
       { request: 'Write it.', material: [], method: '', told: [] });
     expect(g?.questions).toEqual([{ id: 'record', ask: 'When did you see it?', options: [], default: '' }]);
+  });
+});
+
+describe('a fact in the notes is not the author\'s story', () => {
+  const NOTES = 'Tests ran on old defaults or demo data, so a green suite proved little. 16-year career, roughly nine promotions. On the simulator I stopped a merge because a test I trusted felt off.';
+  const input: EditorInput = { request: 'Write a post on our gate.', material: [{ name: 'notes', head: NOTES }], method: '', told: [{ id: 'x', ask: 'q', answer: 'we lost a week to it in March', at: '2026-12-09T00:00:00.000Z' }] };
+  const read = (record: Record<string, unknown>) => EDITOR_QUESTIONS.ground({ fields: { record } }, input);
+  it('a general fact quoted from the notes is asked, in the reading\'s words or the plain story question', () => {
+    expect(read({ statedIn: 'material', quote: 'Tests ran on old defaults or demo data, so a green suite proved little', ask: null, options: [], default: null })?.questions)
+      .toEqual([{ id: 'record', ask: STORY_ASK, options: [], default: '' }]);
+    expect(read({ statedIn: 'material', quote: '16-year career, roughly nine promotions', ask: 'When did you see it?', options: [], default: null })?.questions)
+      .toEqual([{ id: 'record', ask: 'When did you see it?', options: [], default: '' }]);
+  });
+  it('a moment told in the first person in the notes, or anything they told this skill, is theirs, and not asked', () => {
+    expect(read({ statedIn: 'material', quote: 'On the simulator I stopped a merge', ask: null, options: [], default: null })?.decisions[0]).toMatchObject({ kind: 'record', stated: 'material' });
+    expect(read({ statedIn: 'told', quote: 'we lost a week to it in March', ask: null, options: [], default: null })?.decisions[0]).toMatchObject({ kind: 'record', stated: 'told' });
+  });
+  it('the other fields are not held to the first person', () => {
+    expect(EDITOR_QUESTIONS.ground({ fields: { reader: { statedIn: 'material', quote: '16-year career, roughly nine promotions', ask: null, options: [] } } }, input)?.decisions[0]).toMatchObject({ kind: 'reader', stated: 'material' });
+  });
+  it('the first person is told by its words alone', () => {
+    for (const yes of ['I stopped a merge', 'We shipped late', 'my team saw it', 'it cost us a day', 'I’d trusted it']) expect(firstPerson(yes), yes).toBe(true);
+    for (const no of ['Tests ran on old defaults', 'Imports grew', 'the US office', 'a focus on speed', 'email_hash column']) expect(firstPerson(no), no).toBe(false);
+  });
+  it('a story the reading left without a question is still asked', () => {
+    expect(read({ statedIn: 'NONE', quote: null, ask: null, options: [], default: null })?.questions).toEqual([{ id: 'record', ask: STORY_ASK, options: [], default: '' }]);
   });
 });
 
@@ -78,11 +104,13 @@ describe('one follow-up when the story is thin', () => {
     expect(r.followUp).toBeUndefined();
     expect(prompts).toHaveLength(2);
   });
-  it('with three questions already asked there is no room, and nothing is read', async () => {
+  it('asked last, after the point and the goal, a thin story still gets its follow-up: it is the same question', async () => {
     asked = [point, goal, story]; thin = { specific: false, followUp: 'What happened next?' };
-    const { r } = await ask(['a', 'c', 'we learned a lot', '']);
-    expect(storyReads).toBe(0);
-    expect(r.answers.find((a) => a.id === 'record')?.answer).toBe('we learned a lot');
+    const { r, prompts } = await ask(['a', 'c', 'we learned a lot', 'the gate hung for 7 hours', '']);
+    expect(storyReads).toBe(1);
+    expect(r.answers.find((a) => a.id === 'record')?.answer).toBe('we learned a lot the gate hung for 7 hours');
+    // three questions, the follow-up, then "anything else"
+    expect(prompts).toHaveLength(5);
   });
   it('off a terminal nothing is asked or read', async () => {
     asked = [story]; thin = { specific: false, followUp: 'What happened next?' };

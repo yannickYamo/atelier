@@ -38,7 +38,7 @@ import { catalogueOf, titleOf, withinBudget, PIECE_BUDGET_CHARS, type Piece } fr
 import { PIECE_ROUTE, voiceOnly, type Route } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { correctionsOf } from '../core/direct/kept.js';
-import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, EDITOR_MAX, ALSO_ID, NO_STORY_NOTE, editorNote, askOf, storyMissing, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
+import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, ALSO_ID, NO_STORY_NOTE, editorNote, askOf, storyMissing, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
 import { cardLine, cardSaid, type PurposeCard } from '../core/direct/card.js';
 import { writtenAsSentences, copiedRecord } from '../core/loop/material-points.js';
 import { readAnswers, pickedOption, materialShown, type Question } from '../core/loop/questions.js';
@@ -330,9 +330,10 @@ export async function editorQuestions(c: Pick<DirectContext, 'L' | 'asked' | 'ma
       if (typed.trim()) answers.push({ id: q.id, answer: pickedOption(q.options, typed) });
       else if (q.default) answers.push({ id: q.id, answer: q.default });
       else passed.add(q.id);
-      // A STORY TOO THIN TO WRITE FROM GETS ONE FOLLOW-UP (core/direct/story.ts), inside the three-question budget: what
-      // they add is the same story, kept under the same id and told to the writer as one answer in their words
-      if (q.id === 'record' && typed.trim() && openNow.length < EDITOR_MAX) {
+      // A STORY TOO THIN TO WRITE FROM GETS ONE FOLLOW-UP (core/direct/story.ts). It is the story question asked further,
+      // not a question of its own: counted against the three, it never fired where the story is asked last, after the
+      // point and the goal. What they add is the same story, kept under the same id, told to the writer as one answer.
+      if (q.id === 'record' && typed.trim()) {
         const thin = await readContext(STORY_FOLLOW_UP, { ask: q.ask, answer: typed.trim(), request: c.asked }, contextReaderClient(), contextReaderModel(), { spentUsd: 0, capUsd: 0.01, maxCalls: 1 }, 'other');
         if (thin.by === 'model' && !thin.value.specific && thin.value.followUp) {
           askOut().write(`\n${thin.value.followUp}\n`);
