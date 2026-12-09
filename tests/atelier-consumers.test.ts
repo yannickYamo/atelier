@@ -71,6 +71,7 @@ const READINGS: Readonly<Record<string, readonly ['run' | 'build' | 'command' | 
   'piece-route': ['run', 'which of the author\'s pieces the writer is shown (cli/direct.ts)'],
   'editor-questions': ['run', 'what an editor would ask before the draft; only answers reach the writer'],
   'style-read': ['run', 'how the author writes, read on the piece (core/direct/style.ts)'],
+  'story-follow-up': ['run', 'at a terminal, whether the author\'s story is too thin to write from, and the one follow-up'],
   'request-latitude': ['run', 'how strictly this request holds the piece, before routing'],
   latitude: ['build', 'how strictly the skill holds output, read at build'],
   'intent-mode': ['build', 'what the skill is for, on the screen of `atelier new`'],
@@ -99,7 +100,7 @@ const READINGS: Readonly<Record<string, readonly ['run' | 'build' | 'command' | 
 /** Every model call the default run may make, by the tool it answers with, and what reads its answer. */
 const RUN_CALLS: Readonly<Record<string, string>> = {
   emit_piece: 'the draft', emit_review: 'the one self-review', emit_piece_route: 'piece-route', emit_style_read: 'style-read',
-  emit_editor_questions: 'editor-questions', emit_request_latitude: 'request-latitude', emit_specifics: 'the specifics listed beside the piece',
+  emit_editor_questions: 'editor-questions', emit_story_follow_up: 'story-follow-up', emit_request_latitude: 'request-latitude', emit_specifics: 'the specifics listed beside the piece',
 };
 
 /** The readings declared in the source, by id: a parser of the code's form (a declaration and its id field). */

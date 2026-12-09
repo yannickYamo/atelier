@@ -15,6 +15,7 @@ import { PIECE_ROUTE, voiceOnly } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, reviewAsk, rulesBlock, EDITS_SHOWN, RULES_SHOWN, DIRECT_POINTS_NOTE, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { editPairs, correctionsOf, sentencesOf, MAX_PAIRS, type KeptPiece } from '../core/direct/kept.js';
 import { directWhyNot, builtPieces } from '../cli/direct.js';
+import { NO_STORY_NOTE } from '../core/direct/questions.js';
 import { argv } from '../cli/runtime.js';
 import type { StandardVersion } from '../core/state/canonical-state.js';
 import type { Voice } from '../core/compiler/voice.js';
@@ -690,10 +691,15 @@ describe('a run through the binary, written the direct way', () => {
     expect((j.direct as unknown as { questions: unknown }).questions).toEqual({ by: 'model', asked: ['point', 'record'], answered: [] });
     let plain = await plainSince(m0);
     // nobody answered: the writer reads no suggestion, and the method whole
-    expect(textOf(plain[0])).not.toContain('What the author wants from this piece');
+    expect(textOf(plain[0])).not.toContain('What the author wants this piece to say');
     expect(textOf(plain[0])).not.toContain('Local files outlive any app');
     expect(textOf(plain[0])).toContain(`<method>\n${METHOD}\n</method>`);
     expect(textOf(plain[1])).toContain('anything that goes against their method');
+    // asked for their story and given none: the writer makes the point without one, the review takes out any made up,
+    // and the record says it was asked and not answered
+    expect(textOf(plain[0])).toContain(NO_STORY_NOTE);
+    expect(textOf(plain[1])).toContain('the author gave no story of their own');
+    expect((j.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: false, passed: false, present: false });
     expect(JSON.stringify(JSON.parse(quiet.out.slice(quiet.out.indexOf('\n{') + 1)))).toContain('--answers \\"point=<letter or your words>,record=<your words>\\"');
     // answered (a letter, and the person's own words): the direct path still writes it, and the writer reads the answers
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR } });
@@ -703,10 +709,38 @@ describe('a run through the binary, written the direct way', () => {
     expect(answered.direct).toBeTruthy();
     plain = await plainSince(m0);
     expect(textOf(plain[0])).toContain('- What the author is saying that others are not, and why now: Paying buys sync, not freedom');
-    expect(textOf(plain[0])).toContain('- What shows it, beyond the material (a case, a figure, a name, news or a story of the author\'s own): I exported 400 notes from both last spring');
+    expect(textOf(plain[0])).toContain('- What the author lived that shows it (a mistake, a number they measured, a moment they changed their mind), in their words: I exported 400 notes from both last spring');
+    // their story was given: the writer is not told to go without one, and the record says it was answered
+    expect(textOf(plain[0])).not.toContain(NO_STORY_NOTE);
+    expect((answered.direct as unknown as { story: unknown }).story).toMatchObject({ asked: true, answered: true, passed: false });
     // what the author wants leads what the writer reads, before the material
-    expect(textOf(plain[0]).indexOf('What the author wants from this piece')).toBeLessThan(textOf(plain[0]).indexOf('<material'));
+    expect(textOf(plain[0]).indexOf('What the author wants this piece to say')).toBeLessThan(textOf(plain[0]).indexOf('<material'));
     expect(store.getTold({ root: s.data, skillName: 'posts' }).map((t) => t.id)).toEqual(['point', 'record']);
+  }, 180_000);
+
+  it.skipIf(!pty)('their story left to the writer with enter: under the piece, one plain line says so, inside the four lines', async () => {
+    await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
+    const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    const EDITOR = { fields: {
+      point: STATED_REQ, goal: { statedIn: 'NOT_NEEDED', quote: null, ask: null, options: [] },
+      record: { statedIn: 'NONE', quote: null, ask: 'When did you first see your notes outlive an app?', options: [] }, reader: STATED_REQ,
+    } };
+    const env: NodeJS.ProcessEnv = { ...process.env, ATELIER_DATA: s.data, ATELIER_PROJECT_DIR: s.proj, ATELIER_PRICE_IN: '1', ATELIER_PRICE_OUT: '1' };
+    delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; delete env.ATELIER_CONTEXT_READER;
+    const atTerminal = (task: string): string => {
+      const cmd = ['node', CLI, 'run', `"${task}"`, '--skill', 'posts', '--with', 'notes=notes.md', '--claims', 'pattern', ...BACKEND()].join(' ');
+      // enter on the story question, then Ctrl-D at "Anything else?"
+      return spawnSync('script', ['-qec', cmd, '/dev/null'], { encoding: 'utf8', cwd: s.proj, env, input: '\n\x04' }).stdout.replace(/\r/g, '');
+    };
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR } });
+    const out = atTerminal('Compare Logseq and Craft for my notes.');
+    expect(out).toContain('When did you first see your notes outlive an app?');
+    expect(out).toContain('No story of yours in this one. Add one: atelier fix "add the time I…"');
+    expect(out.slice(out.indexOf('No story of yours')).split('\n')[1]).toBe('Not right? atelier fix "<what was wrong>"');
+    // a run where the story was not asked (not needed for it) says nothing of it
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: { fields: { ...EDITOR.fields, record: { statedIn: 'NOT_NEEDED', quote: null, ask: null, options: [] } } } } });
+    expect(atTerminal('Compare Logseq and Craft for my notes, briefly.')).not.toContain('No story of yours');
   }, 180_000);
 
   it('the editor\'s questions are the same on the same notes, and an answer belongs to the request it was given for', async () => {

@@ -6,7 +6,8 @@
 // choices among what was given, which are the writer's. So one reading, one call, four fields:
 //   point   what the author is saying that others are not, and why now (a topic is not a point)
 //   goal    what the piece must do: what the reader does or believes after, and what the author wants from it
-//   record  what shows it that the material does not hold: a case, a figure, a name, news or a story of theirs
+//   record  the author's own story: what they lived that shows the point (a mistake, a number they measured, a
+//           moment they changed their mind). Only they can give it; the model never suggests one
 //   reader  who reads it, in what situation (an audience named alone is not a reader in a situation)
 // Each is stated (with a quote code finds in its source), not needed (an answer would not change the piece), or
 // asked. At most three are asked, in that order.
@@ -33,12 +34,12 @@ export const ALSO_ID = 'also';
 export const EDITOR_ASK: Readonly<Record<EditorKind | typeof ALSO_ID, string>> = {
   point: 'What the author is saying that others are not, and why now:',
   goal: 'What the piece must do (what the reader does or believes after, and what the author wants from it):',
-  record: 'What shows it, beyond the material (a case, a figure, a name, news or a story of the author\'s own):',
+  record: 'What the author lived that shows it (a mistake, a number they measured, a moment they changed their mind), in their words:',
   reader: 'Who reads it, and the situation they read it in:',
   also: 'The author adds:',
 };
 /** How each field is named on the brief the person sees before the draft. */
-export const EDITOR_LABEL: Readonly<Record<EditorKind, string>> = { point: 'Point', goal: 'Goal', record: 'Proof', reader: 'For' };
+export const EDITOR_LABEL: Readonly<Record<EditorKind, string>> = { point: 'Point', goal: 'Goal', record: 'Your story', reader: 'For' };
 
 /** Where a thing is stated: a closed field. NONE is asked; NOT_NEEDED is neither stated nor worth the person's time. */
 export const EDITOR_STATED_IN = ['request', 'material', 'method', 'card', 'told', 'NONE', 'NOT_NEEDED'] as const;
@@ -65,10 +66,10 @@ export const EDITOR_SYSTEM = `You prepare a writer the way a good editor does be
 Four things decide what a piece argues. For each, say where what you were shown states it in so many words:
 - point: what the author is saying that others are not, and why now. A topic is not a point: a point takes a position someone could disagree with.
 - goal: what the piece must do: what the reader does or believes after reading, and what the author wants from it (trust, sign-ups, hires, a decision). "Learn more" is not a goal.
-- record: what shows it is true that the material does not hold: a case, a figure, a name, news or a story of the author's own that they will put on record.
+- record: the author's own story: what they lived that shows the point is true, and that the material does not hold: a mistake they made, a number they measured, a moment they changed their mind. Only the author can give it. It is stated only by a passage that tells such a moment in the first person ("I", "we", "my team"): what they did, saw, measured or changed their mind on. A general fact, a description of a problem, a career summary or a name in the notes is not their story.
 - reader: who reads it, and in what situation. An audience named alone ("engineers") is not a reader in a situation.
 
-For each: statedIn "request", "material", "method", "card" or "told", with a short quote copied exactly from there that states it. Something you could argue from the material is not stated. Where nothing states it, picture the piece under two different answers from the author: where it would come out the same, or the piece needs nothing beyond what was given (a reply, a summary, an update of facts given), statedIn "NOT_NEEDED". Otherwise statedIn "NONE", with the question you would put to the author: one plain sentence of at most fifteen words, about this piece, asking one thing, in the words this kind of work uses (for a requirements document the point is the problem and the goal is how success is measured). For point, goal and reader also give two to four options grounded in what you were shown, each at most ten words, and the default: the one of them you would pick. For the record give no options and no default: nothing you were shown can tell what the author will put on record.
+For each: statedIn "request", "material", "method", "card" or "told", with a short quote copied exactly from there that states it. Something you could argue from the material is not stated. Where nothing states it, picture the piece under two different answers from the author: where it would come out the same, or the piece needs nothing beyond what was given (a reply, a summary, an update of facts given), statedIn "NOT_NEEDED". Otherwise statedIn "NONE", with the question you would put to the author: one plain sentence of at most fifteen words, about this piece, asking one thing, in the words this kind of work uses (for a requirements document the point is the problem and the goal is how success is measured). For point, goal and reader also give two to four options grounded in what you were shown, each at most ten words, and the default: the one of them you would pick. For the record, ask for one specific moment the author lived that shows this piece's point, tied to that point in a few of its own words where you can ("When did you first see that onboarding was the real problem?"), never a generic ask; give no options and no default, and never suggest or hint at a story: nothing you were shown can tell what the author lived.
 
 Never ask for a choice among things already given (which point carries the piece, which proof leads, how it opens or closes, "I" or "we", the order, the length): those are the writer's. Never ask how it should sound: their pieces settle that.`;
 
@@ -97,6 +98,16 @@ export function statedIn(where: string, quote: unknown, input: EditorInput): boo
   return straight(source.replace(/\s+/g, ' ')).toLowerCase().includes(q);
 }
 
+/** The story question where the reading gave none of its own words for it. */
+export const STORY_ASK = 'What happened to you that made you believe this? A mistake, a number you measured, a moment you changed your mind.';
+
+/**
+ * Whether a passage speaks in the first person ("I", "we", "my", "our", "me", "us"): a form check on the words, never
+ * a reading of what it says. A passage in another language has none of these words, and the story is then asked: the
+ * safe side, one question, never a fact taken for their story.
+ */
+export const firstPerson = (s: string): boolean => /\bI\b|\b(?:[Ww]e|[Mm]y|[Oo]ur|me|us)\b/.test(s.replace(/[‘’]/g, "'"));
+
 /** The question as asked, with the suggestion enter takes (one of its options; none for the record). Null when ill-formed. */
 function questionOf(kind: EditorKind, x: Record<string, unknown>): Question | null {
   const ask = typeof x.ask === 'string' ? clip(x.ask, 200) : '';
@@ -107,9 +118,9 @@ function questionOf(kind: EditorKind, x: Record<string, unknown>): Question | nu
 }
 
 export const EDITOR_QUESTIONS: Reading<EditorInput, EditorReading> = {
-  id: 'editor-questions', version: '7',
+  id: 'editor-questions', version: '9',
   system: EDITOR_SYSTEM, schema: EDITOR_SCHEMA,
-  toolName: 'emit_editor_questions', toolDescription: 'For the point, the goal, what may be put on record and the reader: where each is stated, whether it is needed, or the question to ask the author.',
+  toolName: 'emit_editor_questions', toolDescription: 'For the point, the goal, the author\'s own story and the reader: where each is stated, whether it is needed, or the question to ask the author.',
   maxTokens: 4000, estimateUsd: 0.03,
   prompt(input) {
     return [`The request:\n${input.request.slice(0, 4000)}`,
@@ -131,10 +142,14 @@ export const EDITOR_QUESTIONS: Reading<EditorInput, EditorReading> = {
       if (!x || typeof x !== 'object') continue;
       const where = String(x.statedIn);
       if (where === 'NOT_NEEDED') { decisions.push({ kind, stated: null, question: null, why: 'not needed for this piece', from: 'field' }); continue; }
-      if (where !== 'NONE' && (EDITOR_STATED_IN as readonly string[]).includes(where) && statedIn(where, x.quote, input)) {
+      // the author's story stands as stated only where they tell it: what they told this skill, or a quote in the first
+      // person. A general fact in the notes taken for it skipped the question and was shown back as theirs
+      const theirs = kind !== 'record' || where === 'told' || (typeof x.quote === 'string' && firstPerson(x.quote));
+      if (where !== 'NONE' && (EDITOR_STATED_IN as readonly string[]).includes(where) && statedIn(where, x.quote, input) && theirs) {
         decisions.push({ kind, stated: where, quote: clip(String(x.quote), 160), question: null, why: `stated in the ${where}`, from: 'field' }); continue;
       }
-      const q = questionOf(kind, x);
+      // a story the reading took as stated, and that is not theirs, is asked, in the reading's words where it gave some
+      const q = questionOf(kind, x) ?? (kind === 'record' ? { id: 'record', ask: STORY_ASK, options: [], default: '' } : null);
       decisions.push(q ? { kind, stated: null, question: q, from: 'field' } : { kind, stated: null, question: null, why: 'the question came without two to four options', from: 'field' });
     }
     if (!decisions.length) return null;
@@ -147,8 +162,10 @@ export const EDITOR_QUESTIONS: Reading<EditorInput, EditorReading> = {
 export const askOf = (id: string): string | null => (EDITOR_KINDS as readonly string[]).includes(id) || id === ALSO_ID ? EDITOR_ASK[id as keyof typeof EDITOR_ASK]
   : KIND_ASK[id.toUpperCase() as QuestionKind | GapKind] ?? null;
 
-/** WHAT THE AUTHOR WANTS LEADS WHAT THE WRITER READS: a piece given every point in order recited them in order. */
-export const INTENT_HEAD = 'What the author wants from this piece, in their words. Build the piece on it; these are the author\'s, not lines to quote. The voice comes from the author\'s pieces; what the piece argues comes from these answers, then the method, then the material. The material is what the piece may use, not a list to cover.';
+/** WHAT THE AUTHOR WANTS LEADS WHAT THE WRITER READS: a piece given every point in order recited them in order. Said as
+ *  what the piece says, never how it is built: "build the piece on it" cost the voice when answers were given (a blind
+ *  read of 26 Nov: the unanswered piece won 5 to 2 on voice; with this wording, level at 5 to 5). */
+export const INTENT_HEAD = 'What the author wants this piece to say, in their words. These decide what the piece says, never how it is built: its shape, structure, rhythm, paragraph length, opening and close come from the author\'s pieces above, exactly as they would write it. Never turn these answers into a list, a section or a heading of their own, and never quote them. The material is what the piece may use, not a list to cover.';
 
 /**
  * What the writer is told: only what the person answered, in their words. Empty where nobody answered, so a run nobody
@@ -161,3 +178,14 @@ export function editorNote(answers: readonly { readonly id: string; readonly ans
   const lines = answers.filter((a) => label(a.id) !== null && a.answer.trim()).map((a) => `- ${label(a.id) ?? ''} ${a.answer.trim()}`);
   return lines.length ? `${INTENT_HEAD}\n\n${lines.join('\n')}` : '';
 }
+
+/**
+ * NO STORY OF THEIRS, NONE MADE UP. Where the author was asked for their story and gave none, the writer is told so: a
+ * piece written without one invented an "I once…" and handed it back as the author's. The point is made from what was
+ * given; any figure, event or quote told as the author's own that nothing given holds is the review's to take out.
+ */
+export const NO_STORY_NOTE = 'The author gave no story of their own for this piece. Write nothing as something the author or their team lived, did, saw, measured or said beyond what is given above: no anecdote, no "I once", no figure of theirs. Make the point from what is given.';
+
+/** Whether a run asked the author for their story and has none: the writer is told NO_STORY_NOTE and the review takes out any made up. */
+export const storyMissing = (asked: readonly { readonly id: string }[], answers: readonly { readonly id: string; readonly answer: string }[]): boolean =>
+  asked.some((q) => q.id === 'record') && !answers.some((a) => a.id === 'record' && a.answer.trim());

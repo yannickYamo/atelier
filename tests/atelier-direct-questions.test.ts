@@ -83,7 +83,7 @@ describe('what reaches the writer', () => {
   it('only what the person answered, in their words, under what the author wants; nothing when nobody answered', () => {
     expect(editorNote([])).toBe('');
     expect(editorNote([{ id: 'point', answer: 'Tools die, files stay' }, { id: 'record', answer: 'Our two shutdowns this year' }, { id: 'also', answer: 'Keep it short' }, { id: 'nope', answer: 'x' }, { id: 'goal', answer: ' ' }]))
-      .toBe(`${INTENT_HEAD}\n\n- What the author is saying that others are not, and why now: Tools die, files stay\n- What shows it, beyond the material (a case, a figure, a name, news or a story of the author's own): Our two shutdowns this year\n- The author adds: Keep it short`);
+      .toBe(`${INTENT_HEAD}\n\n- What the author is saying that others are not, and why now: Tools die, files stay\n- What the author lived that shows it (a mistake, a number they measured, a moment they changed their mind), in their words: Our two shutdowns this year\n- The author adds: Keep it short`);
   });
   it('the answers lead what the writer reads, before the material', () => {
     const b = taskBlock({ intent: 'INTENT', material: [{ name: 'notes', text: 'N' }], task: 'T' });
