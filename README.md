@@ -1,6 +1,6 @@
 # Atelier
 
-Atelier learns how you write from the pieces you'd sign. Then it writes new ones that way. Before it writes, it asks only what you alone can say. Before you see the result, it reads the piece for anything made up.
+Atelier learns what good writing means to you from the pieces you admire, then writes new ones that way, at scale. Before it starts, it makes sure it has your context, so it gets both the substance and the form right.
 
 [![CI](https://github.com/yannickYamo/atelier/actions/workflows/ci.yml/badge.svg)](https://github.com/yannickYamo/atelier/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
