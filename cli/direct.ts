@@ -19,7 +19,7 @@
 // who chose it, so `atelier report`, `rate`, `fix` and `keep` read it as any other run.
 
 import { STORY_FOLLOW_UP } from '../core/direct/story.js';
-import { STYLE_READ, STYLE_ANSWERS_MAX, styleItems, answerItems, styleNote, styleLines, type StyleReading } from '../core/direct/style.js';
+import { STYLE_READ, STYLE_ANSWERS_MAX, styleGroups, styleItems, answerItems, styleNote, styleLines, type StyleReading } from '../core/direct/style.js';
 import * as store from '../core/state/store.js';
 import { sha } from '../core/state/receipt.js';
 import { readContext } from '../core/inference/reading.js';
@@ -545,15 +545,27 @@ export async function runDirect(given: DirectContext) {
   const styleOn = !argv.includes('--no-style') && styleOf.length > 0;
   // its own call, held inside what is left of the run's cap
   // with --style-review it reads twice: the first draft, to steer the review, then the piece the review returned
-  const styleBudget: Budget = { spentUsd: 0, capUsd: Math.max(0, Math.min(0.1, budget.capUsd - budget.spentUsd - routeBudget.spentUsd)), maxCalls: steer ? 2 : 1 };
+  const styleBudget: Budget = { spentUsd: 0, capUsd: Math.max(0, Math.min(0.15, budget.capUsd - budget.spentUsd - routeBudget.spentUsd)), maxCalls: (steer ? 2 : 1) * styleGroups(styleOf).length };
   if (steer && argv.includes('--no-review')) c.say('(--style-review tells the self-review what the draft misses; with --no-review there is none, so how you write is read on the piece, report only.)');
   let style: DirectRecord['style'] | undefined;
   let drift: DirectRecord['drift'];
+  // each kind in a call of its own (core/direct/style.ts, styleGroups), side by side, each held to its share of the cap
   const readStyle = async (text: string, on: 'draft' | 'piece'): Promise<StyleReading> => {
-    const d = await readContext(STYLE_READ, { items: styleOf, piece: text }, contextReaderClient(), contextReaderModel(), styleBudget, 'other');
-    style = { by: d.by, reader: d.reader, on, steered: false, ...(d.why ? { why: d.why } : {}),
-      found: styleOf.map((i) => { const f = d.value.found.find((x) => x.id === i.id); return { id: i.id, kind: i.kind, text: i.text, held: f?.held ?? null, ...(f?.quote ? { quote: f.quote } : {}) }; }) };
-    return d.value;
+    const groups = styleGroups(styleOf);
+    const share = (styleBudget.capUsd - styleBudget.spentUsd) / Math.max(1, groups.length);
+    const reads = await Promise.all(groups.map(async (items) => {
+      const own: Budget = { spentUsd: 0, capUsd: Math.max(0, share), maxCalls: 1 };
+      const d = await readContext(STYLE_READ, { items, piece: text }, contextReaderClient(), contextReaderModel(), own, 'other');
+      return { d, spent: own.spentUsd, calls: own.calls ?? 0 };
+    }));
+    for (const r of reads) { styleBudget.spentUsd += r.spent; styleBudget.calls = (styleBudget.calls ?? 0) + r.calls; }
+    // read where any part was read by a model; why not, from the first part that was not
+    const d = reads.find((r) => r.d.by === 'model')?.d ?? reads[0]?.d;
+    const notRead = reads.find((r) => r.d.by !== 'model')?.d;
+    const found = reads.flatMap((r) => r.d.value.found);
+    style = { by: d?.by ?? 'floor', reader: d?.reader ?? 'none', on, steered: false, ...(notRead?.why ? { why: notRead.why } : {}),
+      found: styleOf.map((i) => { const f = found.find((x) => x.id === i.id); return { id: i.id, kind: i.kind, text: i.text, held: f?.held ?? null, ...(f?.quote ? { quote: f.quote } : {}) }; }) };
+    return { found };
   };
 
   // What the delivered text is checked by, set up once: the record's settings are read from it too.

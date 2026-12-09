@@ -55,8 +55,9 @@ export function readings(): string[] {
 // 25 Nov 2026 (owner's ruling, same pass): a paragraph length is layout, not taste: on the default run it guides the writer and never holds the piece.
 // 26 Nov 2026 (owner's go, closing round): in Claude Code the skill asks before it writes.
 // 9 Dec 2026 (owner's go, the story question): +1 file, +133 lines and +23 on verify's side, and one reading (story-follow-up): the author is asked for a moment they lived, a thin answer gets one follow-up, a piece with none is written without a made-up one, and one line under the piece says so.
+// 9 Dec 2026 (owner's go, same feature): +22: how the author writes is read in a call per kind, so the author's answers and method steps are read at all.
 const HELD = {
-  'cli/direct.ts': { files: 146, lines: 34796 },
+  'cli/direct.ts': { files: 146, lines: 34818 },
   'cli/commands/verify.ts': { files: 123, lines: 30518 },
 } as const;
 const READINGS_HELD = 40;
