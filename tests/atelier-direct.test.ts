@@ -628,10 +628,36 @@ describe('a run through the binary, written the direct way', () => {
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_style_read: { items: [{ id: 's1', held: true, quote: 'That is the whole trade.' }] } } });
     m0 = await mark();
     expect((go() as Styled).direct.style?.found).toMatchObject([{ id: 'h1' }, { id: 's1', kind: 'step', text: 'End on the trade-off, in one line.', held: true }]);
-    expect(textOf((await bodies()).slice(m0).find((b) => b.tools?.[0]?.function?.name === 'emit_style_read')!)).toContain('- [s1] End on the trade-off, in one line.');
+    // the steps are read in a call of their own, without the habits (core/direct/style.ts, styleGroups)
+    const stepRead = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_style_read').map(textOf).find((t) => t.includes('- [s1] End on the trade-off, in one line.'));
+    expect(stepRead).toBeTruthy();
+    expect(stepRead).not.toContain('[h1]');
     // --no-style: nothing read
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED] } });
     expect((go('--no-style') as Styled).direct.style).toBeUndefined();
+  }, 180_000);
+
+  it('the author\'s story is read on the piece in a call of its own: carried, it is on the record with its quote; lost, the line under the piece says so', async () => {
+    await setBackend({ byTool: { emit_persona: { points: [{ ...PERSONA.points[0], quote: 'That is the whole trade' }] }, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
+    const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    const EDITOR = { fields: { point: STATED_REQ, goal: { statedIn: 'NOT_NEEDED', quote: null, ask: null, options: [] },
+      record: { statedIn: 'NONE', quote: null, ask: 'When did you first see your notes outlive an app?', options: [] }, reader: STATED_REQ } };
+    const STORY = 'record=I lost a year of notes when my app shut down in 2023';
+    // carried: the answer is read on the piece and held with the piece's own words
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_style_read: { items: [{ id: 'a1', held: true, quote: 'That is the whole trade.' }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
+    const m0 = await mark();
+    const carried = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', '--answers', STORY, ...BACKEND()).out);
+    expect((carried.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: true, passed: false, present: true, quote: 'That is the whole trade.' });
+    // the answer and the habit were each read in a call of their own
+    const reads = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_style_read').map(textOf);
+    expect(reads).toHaveLength(2);
+    expect(reads.filter((t) => t.includes('[a1]') && !t.includes('[h1]'))).toHaveLength(1);
+    expect(reads.filter((t) => t.includes('[h1]') && !t.includes('[a1]'))).toHaveLength(1);
+    // lost: not held in the piece, and the line under it says so
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_style_read: { items: [{ id: 'a1', held: false, quote: null }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
+    const lost = s.run('run', 'Compare Logseq and Craft for my notes, again.', '--skill', 'posts', '--with', 'notes=notes.md', '--claims', 'pattern', '--answers', STORY, ...BACKEND());
+    expect(lost.out).toContain('Your story didn\'t make it into the piece: atelier fix "use my story about …"');
   }, 180_000);
 
   it('a fact only one of the author\'s pieces held is rewritten where it stands to state only what was given', async () => {

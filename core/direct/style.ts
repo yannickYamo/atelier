@@ -102,6 +102,16 @@ export const STYLE_READ: Reading<StyleInput, StyleReading> = {
   floor(input) { return { found: input.items.map((i) => ({ id: i.id, held: null })) }; },
 };
 
+/**
+ * EACH KIND IS READ IN A CALL OF ITS OWN: the author's answers, the steps of their method, their habits. Asked in one
+ * call, the reader answered the habits listed first and left the rest unread: on a study of 25 Nov, 281 of 296 habits
+ * were read, 25 of 80 steps and 2 of 32 answers, so whether the piece carried the author's own story was never known.
+ * Read on their own, the answers were read and quoted.
+ */
+export function styleGroups(items: readonly StyleItem[]): StyleItem[][] {
+  return (['answer', 'step', 'habit'] as const).map((k) => items.filter((i) => i.kind === k)).filter((g) => g.length > 0);
+}
+
 /** A habit as the build read it, enough to be asked: how often, and the author's own sentence. */
 interface Habit { readonly description: string; readonly frequency: string; readonly quote: string; readonly kind?: string }
 

@@ -12,7 +12,7 @@ import type * as ReadingModule from '../core/inference/reading.js';
 import { EDITOR_QUESTIONS, EDITOR_LABEL, EDITOR_SYSTEM, NO_STORY_NOTE, STORY_ASK, storyMissing, firstPerson, type EditorInput } from '../core/direct/questions.js';
 import { STORY_FOLLOW_UP } from '../core/direct/story.js';
 import { reviewAsk } from '../core/direct/prompt.js';
-import { answerItems, STORY_READ_MAX } from '../core/direct/style.js';
+import { answerItems, STORY_READ_MAX, styleGroups } from '../core/direct/style.js';
 import { afterPieceLines, storyLine, STORY_SAID, AFTER_PIECE_MAX } from '../core/eval/wording.js';
 
 interface Q { id: string; ask: string; options: string[]; default: string }
@@ -159,6 +159,12 @@ describe('the follow-up reading, grounded by code', () => {
 });
 
 describe('the story is read on the piece whole enough to say whether it is carried', () => {
+  it('each kind is read in a call of its own, the answers first: read together, the answers listed last went unread', () => {
+    const items = [{ id: 'h1', kind: 'habit' as const, text: 'h' }, { id: 's1', kind: 'step' as const, text: 's' }, { id: 'a1', kind: 'answer' as const, text: 'a' }, { id: 'h2', kind: 'habit' as const, text: 'h2' }];
+    expect(styleGroups(items).map((g) => g.map((i) => i.id))).toEqual([['a1'], ['s1'], ['h1', 'h2']]);
+    expect(styleGroups(items.filter((i) => i.kind === 'habit')).map((g) => g.map((i) => i.id))).toEqual([['h1', 'h2']]);
+    expect(styleGroups([])).toEqual([]);
+  });
   it('the story with its follow-up is read up to STORY_READ_MAX; other answers stay at 200', () => {
     const long = `${'we learned a lot. '.repeat(20)}then two customers churned on day 3`;
     const [rec, pt] = answerItems([{ id: 'record', answer: long }, { id: 'point', answer: 'x'.repeat(400) }], (id) => id);
