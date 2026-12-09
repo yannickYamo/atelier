@@ -20,9 +20,14 @@ describe('before the host writes', () => {
     expect(s).toMatch(/what you understood/);
     expect(s).toMatch(/"ok" takes the suggestions/);
   });
-  it('keeps its limits: at most three, nothing suggested for the record, no choice among what was given', () => {
+  it('keeps its limits: at most three, never suggests their story, no choice among what was given', () => {
     expect(s).toMatch(/at most three/);
-    expect(s).toMatch(/Never suggest what they will put on record/);
+    expect(s).toMatch(/Never suggest their story/);
     expect(s).toMatch(/a choice among what was given/);
+  });
+  it('asks for a moment they lived, follows up once on a thin one, and writes no story as theirs when they gave none', () => {
+    expect(s).toMatch(/their story: a moment they lived that shows the point \(a mistake, a number they measured, a moment they changed their mind\)/);
+    expect(s).toMatch(/fewer than two of a who, a when, a number or a turn\), ask one follow-up about that same moment, once, still within the three questions/);
+    expect(s).toMatch(/If they give no story, write none as theirs/);
   });
 });

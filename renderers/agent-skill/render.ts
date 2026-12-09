@@ -233,7 +233,7 @@ export interface ManifestRow {
  * WHAT ONLY THE PERSON KNOWS, ASKED BY THE HOST BEFORE IT WRITES, THEN THE HOST CHECKS ITS OWN DRAFT. A host that loads
  * the skill as text writes straight from the request, and a model commits to its first reading: an answer given after
  * the piece is filtered through it. So the host asks first, only what the request and notes leave out, and never
- * suggests what the person will put on record. Then it runs the check and fixes what it lists. Near the top of the
+ * suggests the person's story or writes one for them. Then it runs the check and fixes what it lists. Near the top of the
  * body, so a partial read still shows both. Wiring to `atelier verify`; no script and no other command.
  */
 export const hostSteps = (skillId: string, card: string | null = null): string => `## Before you write
@@ -241,11 +241,13 @@ ${card ? `\nThis skill writes: ${card} Never ask what this already says.\n` : ''
 The person is here with you, so ask before you write, unless the request and its notes already say what they are
 arguing (their point, and why now) and what the piece must do for them, or they say "just write". Ask in one message:
 say in a line what you understood from the request and the notes, then ask at most three short questions about what
-only they can say: their point and why now, what the piece must do for them, what they will put on record beyond the
-notes (names, news, figures, a story of theirs). Give a suggested answer where the notes give one, say that "ok" takes
-the suggestions, then wait. Never suggest what they will put on record. Do not ask what the request or notes already
-say, or a choice among what was given (which point leads, the opening, the order, the length): those are yours. If
-they say "just write", decide and write.
+only they can say: their point and why now, what the piece must do for them, and their story: a moment they lived
+that shows the point (a mistake, a number they measured, a moment they changed their mind), asked about this piece's
+point. Give a suggested answer where the notes give one, say that "ok" takes the suggestions, then wait. Never suggest
+their story. If it comes back too thin to write from (fewer than two of a who, a when, a number or a turn), ask one
+follow-up about that same moment, once, still within the three questions. Do not ask what the request or notes already say, or a choice among what was given (which point leads,
+the opening, the order, the length): those are yours. If they say "just write", decide and write. If they give no
+story, write none as theirs: no anecdote, figure or quote of theirs that they did not give.
 
 ## After you write
 

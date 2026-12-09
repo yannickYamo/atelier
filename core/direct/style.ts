@@ -119,9 +119,11 @@ export function styleItems(habits: readonly Habit[], steps: readonly string[]): 
 }
 
 /** What the author settled before the draft (the editor's questions, answered), as items read on the piece. */
+/** The most of the author's story (the record answer, with its follow-up) read on the piece: cut at 200, its later details went unread and it was said to be missing. */
+export const STORY_READ_MAX = 1000;
 export function answerItems(answers: readonly { readonly id: string; readonly answer: string }[], label: (id: string) => string | null): StyleItem[] {
   return answers.filter((a) => a.answer.trim()).slice(0, STYLE_ANSWERS_MAX)
-    .map((a, i) => ({ id: `a${i + 1}`, kind: 'answer' as const, text: `${(label(a.id) ?? a.id).replace(/:$/, '')}: ${a.answer.trim().slice(0, 200)}` }));
+    .map((a, i) => ({ id: `a${i + 1}`, kind: 'answer' as const, text: `${(label(a.id) ?? a.id).replace(/:$/, '')}: ${a.answer.trim().slice(0, a.id === 'record' ? STORY_READ_MAX : 200)}` }));
 }
 
 /**

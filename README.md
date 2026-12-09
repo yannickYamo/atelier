@@ -43,8 +43,10 @@ Point: What do you believe about flaky tests that most teams get wrong?
   b) Blocking merges on unowned tests trains people to ignore CI
   c) Quarantine with owner and deadline beats fixing flakes ad hoc
   enter for a, or your own words:
-Proof: What went wrong or surprised you during the six weeks that you'll put on record?
-  your words, or enter to skip: The 0.4 figure is from our CI dashboard, Nov 1 to Dec 15
+Your story: When did you first see that a red pipeline had stopped meaning anything?
+  your words, or enter to skip: week two, a real outage sat red for a day
+What happened next, or what number showed it?
+  your words, or enter to skip: nobody looked. 2.3 re-runs per merged PR on the dashboard
 For: Which team situation should the closing if-then prompt address?
   a) Teams where engineers habitually re-run CI instead of reading failures
   b) Teams with a large suite and a shared main branch
@@ -66,7 +68,13 @@ people went back to reading it.
 Not right? atelier fix "<what was wrong>"
 ```
 
-That's real output, shortened. Atelier asked three things: what you think, what you can vouch for, and who it's for. It asks only what your notes don't already say. It never asks something it can decide itself, like how to open or what order to use. Press Enter and you get the suggestion.
+That's a run, shortened. Atelier asked three things: what you think, a moment only you lived that shows it, and who it's for. Your first answer was too thin to write from, so it asked once more. It asks only what your notes don't already say, and never something it can decide itself, like how to open or what order to use. Press Enter and you get the suggestion.
+
+Your story is the one question with no suggestion, because a model can't know what you lived. Skip it and the piece makes its point from your notes, with no "I once…" made up for you. One line under the piece tells you:
+
+```text
+No story of yours in this one. Add one: atelier fix "add the time I…"
+```
 
 The piece is in the voice of your six posts. It uses only figures from your notes and your answer. If a sentence holds a name or a figure you never gave, it's quoted under the piece:
 
@@ -87,7 +95,7 @@ Atelier handles both. It learns the standard from finished work, so you don't ha
 ## How it works
 
 1. **It reads your pieces.** It looks at what they all have in common: some of it countable (paragraph length, how pieces open, words you never use), some of it not (where you commit, where you hedge, how you close). It shows each habit beside a sentence of yours.
-2. **It asks what only you know.** Your point, what the piece should do, what you can put on record, and who reads it. At most three questions, and only the ones your notes leave open.
+2. **It asks what only you know.** Your point, what the piece should do, your own story (a mistake, a number you measured, a moment you changed your mind), and who reads it. At most three questions, only the ones your notes leave open. A story too thin to write from gets one follow-up. Give none and it doesn't invent one.
 3. **It writes from your own pieces.** It doesn't write from a description of your style. The writer sees your pieces of that kind whole, plus your notes, your answers and any rules you've stated. Then one review fixes only what you wouldn't write.
 4. **It reads the piece before you do.** Every name and figure is checked against your notes and answers. A passage lifted from one of your old pieces is caught. A rule you stated and require is held, and the sentence that breaks it is rewritten.
 
@@ -106,7 +114,13 @@ atelier fix "the opening is too abstract"   # change what you mean, nothing else
 
 You need Node 22 or later and an `ANTHROPIC_API_KEY`, or any OpenAI-compatible backend. `atelier check` tests the key before anything is spent. Got a written method, like "open with the decision, give the cost in the second paragraph"? Add `--method method.md` and each step becomes a rule.
 
-**In Claude Code.** The build installs the agent as a skill. Type `/posts` and Claude asks you the same few questions, writes the piece, then runs `atelier verify` on it before handing it back. `atelier setup` lets Claude Code or Codex call Atelier on any draft.
+**In Claude Code.** The build installs the agent as a skill. Ask for a piece the way you'd ask a colleague:
+
+```text
+> /posts a post on how we cut CI from 22 to 9 minutes, for other platform teams. Notes in ci-notes.md
+```
+
+Claude reads your notes, says in a line what it understood, and asks only what they leave open, such as "When did you first see the merge queue was the fix?" Answer in a sentence, or say "just write". It writes from your own posts, then runs `atelier verify` on the piece before handing it back. `atelier setup` lets Claude Code or Codex call Atelier on any draft.
 
 No writing of your own to try it on? [examples/blog](examples/blog) has six sample posts.
 

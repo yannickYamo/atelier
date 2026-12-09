@@ -18,7 +18,8 @@
 // The record is the one every run writes (core/loop/run-once.ts, `runOnce`), with `direct` saying what was shown and
 // who chose it, so `atelier report`, `rate`, `fix` and `keep` read it as any other run.
 
-import { STYLE_READ, styleItems, answerItems, styleNote, styleLines, type StyleReading } from '../core/direct/style.js';
+import { STORY_FOLLOW_UP } from '../core/direct/story.js';
+import { STYLE_READ, STYLE_ANSWERS_MAX, styleItems, answerItems, styleNote, styleLines, type StyleReading } from '../core/direct/style.js';
 import * as store from '../core/state/store.js';
 import { sha } from '../core/state/receipt.js';
 import { readContext } from '../core/inference/reading.js';
@@ -37,7 +38,7 @@ import { catalogueOf, titleOf, withinBudget, PIECE_BUDGET_CHARS, type Piece } fr
 import { PIECE_ROUTE, voiceOnly, type Route } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { correctionsOf } from '../core/direct/kept.js';
-import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, ALSO_ID, editorNote, askOf, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
+import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, EDITOR_MAX, ALSO_ID, NO_STORY_NOTE, editorNote, askOf, storyMissing, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
 import { cardLine, cardSaid, type PurposeCard } from '../core/direct/card.js';
 import { writtenAsSentences, copiedRecord } from '../core/loop/material-points.js';
 import { readAnswers, pickedOption, materialShown, type Question } from '../core/loop/questions.js';
@@ -232,7 +233,11 @@ export const keptReading = (x: unknown): { value: EditorReading; by: string } | 
 /** What the editor's questions settled: the note the writer reads, the questions, and the person's answers. */
 export interface Asked { readonly note: string; readonly questions: readonly Question[]; readonly answers: readonly { readonly id: string; readonly answer: string }[]; readonly by: string
   /** the questions the person left to the writer (enter): settled, so not listed as open */
-  readonly passed?: readonly string[] }
+  readonly passed?: readonly string[];
+  /** a follow-up to a thin story was asked at the terminal (core/direct/story.ts) */
+  readonly followUp?: true;
+  /** "just write it" was typed at the story question: left to the writer, as enter leaves it */
+  readonly storySkipped?: true }
 
 /** The card told to the editor: one read with nothing grounded tells nothing. */
 const cardOf = (L: store.StoreLayout): PurposeCard | null => { const c = store.getCard(L); return c && cardLine(c) ? c : null; };
@@ -244,13 +249,16 @@ const labelOf = (id: string): string => EDITOR_LABEL[id as EditorKind] ?? id;
  */
 export function briefLines(decisions: readonly EditorDecision[], answers: readonly { readonly id: string; readonly answer: string }[]): string[] {
   const clip = (t: string): string => { const x = t.replace(/\s+/g, ' ').trim(); return x.length > 64 ? `${x.slice(0, 63).trimEnd()}…` : x; };
-  const lines: string[] = [];
+  const lines: string[] = []; const shown: [string, string][] = [];
   for (const kind of EDITOR_KINDS) {
     const d = decisions.find((x) => x.kind === kind);
     const a = answers.find((x) => x.id === kind);
     const said = a ? a.answer : d?.stated && d.quote ? d.quote : '';
-    if (said) lines.push(`  ${labelOf(kind).padEnd(6)} ${clip(said)}`);
+    if (said) shown.push([labelOf(kind), clip(said)]);
   }
+  // the labels line up on the longest one shown ("Your story" beside "Point")
+  const w = Math.max(6, ...shown.map(([l]) => l.length));
+  lines.push(...shown.map(([l, t]) => `  ${l.padEnd(w)} ${t}`));
   return lines.length ? ['Before I write, here is what I have:', ...lines] : [];
 }
 
@@ -302,6 +310,7 @@ export async function editorQuestions(c: Pick<DirectContext, 'L' | 'asked' | 'ma
   const aboutBefore = mine.filter((t) => t.about).map((t) => ({ id: t.id, about: t.about, ask: t.ask }));
   // an empty answer kept is "you decide", given at an earlier run: settled, not asked again, nothing told
   const passed = new Set<string>();
+  let followUp = false; let skipped = false;
   for (const q of questions) { const g = given.get(q.id) ?? before.get(q.id); if (g === '') passed.add(q.id); else if (g !== undefined) answers.push({ id: q.id, answer: g }); }
   // AT A TERMINAL, ONE BRIEF, THEN ONE PROMPT PER OPEN QUESTION: what was read is shown so the person sees it was
   // understood, and only what is open waits for them. Enter takes the suggestion, and it is theirs: they saw it and
@@ -316,10 +325,23 @@ export async function editorQuestions(c: Pick<DirectContext, 'L' | 'asked' | 'ma
       const p = questionPrompt(q);
       askOut().write(`\n${p.head}\n`);
       const typed = await read(p.prompt);
-      if (JUST_WRITE.test(typed)) { rest = true; break; }
+      // "just write it" at the story question leaves it to the writer, as enter does: said under the piece
+      if (JUST_WRITE.test(typed)) { rest = true; if (q.id === 'record') skipped = true; break; }
       if (typed.trim()) answers.push({ id: q.id, answer: pickedOption(q.options, typed) });
       else if (q.default) answers.push({ id: q.id, answer: q.default });
       else passed.add(q.id);
+      // A STORY TOO THIN TO WRITE FROM GETS ONE FOLLOW-UP (core/direct/story.ts), inside the three-question budget: what
+      // they add is the same story, kept under the same id and told to the writer as one answer in their words
+      if (q.id === 'record' && typed.trim() && openNow.length < EDITOR_MAX) {
+        const thin = await readContext(STORY_FOLLOW_UP, { ask: q.ask, answer: typed.trim(), request: c.asked }, contextReaderClient(), contextReaderModel(), { spentUsd: 0, capUsd: 0.01, maxCalls: 1 }, 'other');
+        if (thin.by === 'model' && !thin.value.specific && thin.value.followUp) {
+          askOut().write(`\n${thin.value.followUp}\n`);
+          const more = await read('  your words, or enter to skip: ');
+          followUp = true;
+          if (JUST_WRITE.test(more)) { rest = true; break; }
+          if (more.trim()) { const i = answers.findIndex((a) => a.id === 'record'); answers[i] = { id: 'record', answer: `${answers[i].answer} ${more.trim()}` }; }
+        }
+      }
     }
     if (!rest) {
       const more = await read('\nAnything else? Say it, or enter to write: ');
@@ -342,7 +364,7 @@ export async function editorQuestions(c: Pick<DirectContext, 'L' | 'asked' | 'ma
     c.say(`Open before writing (${open.length}), decided by the writer this time: ${open.map((q) => `${q.id}: ${q.ask}`).join(' ')}`);
     c.say(`  To answer, run again with --answers "${open.map((q) => `${q.id}=<${q.options.length ? 'letter or ' : ''}your words>`).join(',')}"${open.filter((q) => q.options.length).map((q) => ` (${q.id}: ${q.options.map((o, i) => `${String.fromCharCode(97 + i)}) ${o}`).join('; ')})`).join('')}.`);
   }
-  return { note: editorNote(answers, [...questions, ...aboutBefore]), questions, answers, by: decided.by, passed: [...passed] };
+  return { note: editorNote(answers, [...questions, ...aboutBefore]), questions, answers, by: decided.by, passed: [...passed], ...(followUp ? { followUp: true as const } : {}), ...(skipped ? { storySkipped: true as const } : {}) };
 }
 
 const asEffort = (x: string | undefined): Effort => {
@@ -504,7 +526,9 @@ export async function runDirect(given: DirectContext) {
   // unless the person said its wording is kept (approved lines, requirement text): then it is used as written, said
   const asPoints = writtenAsSentences(c.material) && !route.keepWording;
   if (route.keepWording && writtenAsSentences(c.material)) c.detail(`The material's wording is kept as written ("${route.keepWording}").`);
-  const variable = taskBlock({ intent: asking.note, material: c.material, points: asPoints && process.env.ATELIER_QUOTES_TO_WRITER === '1' ? 'quotes' : asPoints, task: c.asked, rules, method, settled: [said, voiceRun ? VOICE_ONLY_NOTE : '', lengthGuide].filter((x) => x.trim()).join('\n\n') });
+  // asked for their story and given none: the writer is told to make the point without one of its own making
+  const noStory = storyMissing(asking.questions, asking.answers);
+  const variable = taskBlock({ intent: asking.note, material: c.material, points: asPoints && process.env.ATELIER_QUOTES_TO_WRITER === '1' ? 'quotes' : asPoints, task: c.asked, rules, method, settled: [said, voiceRun ? VOICE_ONLY_NOTE : '', lengthGuide, noStory ? NO_STORY_NOTE : ''].filter((x) => x.trim()).join('\n\n') });
   c.detail(`Written from ${shown.length} of ${catalogue.length} piece(s) of the author's${route.kind ? `, as ${route.kind}` : ''} (${decided.by === 'model' ? 'chosen by a reading of the request' : `chosen by shared words: ${decided.why ?? 'no reading'}`}): ${shown.map((p) => titleOf(p.text)).join('; ')}.`);
 
   // HOW THE AUTHOR WRITES, read on the text after the draft (core/direct/style.ts): the habits the build read from their
@@ -565,7 +589,7 @@ export async function runDirect(given: DirectContext) {
           drift = { by: d.by, reader: d.reader, sentences: d.value.drift ?? [] };
         }
         const styleNoteNow = steer ? styleNote(styleOf, read?.found ?? [], drift?.sentences ?? []) : '';
-        const again = await prose(c.client, budget, stable, variable, reviewAsk(draft, { material: c.material, edits: corrections, rules, method, style: styleNoteNow, answered: asking.answers.length > 0 }), effort, 'emit_review');
+        const again = await prose(c.client, budget, stable, variable, reviewAsk(draft, { material: c.material, edits: corrections, rules, method, style: styleNoteNow, answered: asking.answers.length > 0, noStory }), effort, 'emit_review');
         // A REVIEW RETURNS THE PIECE, REVISED. Asked to change only what needs changing, a reply under half the draft's
         // words is no revision of it (a remark about the draft, a fragment): the draft is delivered, and it is said.
         const [was, now] = [wordsWritten(draft), wordsWritten(again.piece)];
@@ -670,11 +694,23 @@ export async function runDirect(given: DirectContext) {
       // what the repair said it did (a rewrite, or a mechanical fix without a model) is kept in its own words
       why: fixedHow ? `written directly from the author's pieces and reviewed once; ${fixedHow}` : passes ? `written directly from the author's pieces and reviewed once; the sentences breaking ${violatedBefore.join(', ')} were rewritten` : 'written directly from the author\'s pieces, reviewed once; the checks are listed beside the piece, nothing was changed by them' } };
   };
-  const direct = (): DirectRecord => ({ version: DIRECT_VERSION, asked: c.asked, from: catalogue.length,
+  // THE AUTHOR'S STORY ON THIS PIECE: asked, answered (with a follow-up), and whether the piece carries it (the style
+  // reading of their answer, a quote found in the piece). Said under the piece where it is missing (core/eval/wording.ts).
+  const storyOf = (): DirectRecord['story'] | null => {
+    if (!asking.questions.some((q) => q.id === 'record')) return null;
+    const answered = asking.answers.some((a) => a.id === 'record' && a.answer.trim());
+    const at = asking.answers.filter((a) => a.answer.trim()).slice(0, STYLE_ANSWERS_MAX).findIndex((a) => a.id === 'record');
+    // only a reading of the delivered piece says what it carries: a draft's reading kept in its place says nothing
+    const read = at >= 0 && style?.on === 'piece' ? style.found.find((f) => f.id === `a${at + 1}`) : undefined;
+    return { asked: true, answered, passed: (asking.passed ?? []).includes('record') || Boolean(asking.storySkipped), ...(asking.followUp ? { followUp: true as const } : {}),
+      present: answered ? read?.held ?? null : false, ...(read?.quote ? { quote: read.quote } : {}) };
+  };
+  const direct = (): DirectRecord => { const story = storyOf(); return { version: DIRECT_VERSION, asked: c.asked, from: catalogue.length,
     pieces: shown.map((p) => ({ id: p.id, title: titleOf(p.text), kept: p.kept })),
     route: { by: decided.by, reader: decided.reader, kind: route.kind, ...(decided.why ? { why: decided.why } : {}), ...(route.keepWording ? { keepWording: route.keepWording } : {}) }, effort, review, corrections: corrections.length,
     ...(method.trim() ? { method: true } : {}), ...(lengthGuide ? { lengthGuide: { from: lengths[0], to: lengths[lengths.length - 1] } } : {}), ...(said ? { purposeToWriter: true } : {}), questions: { by: asking.by, asked: asking.questions.map((q) => q.id), answered: asking.answers.map((a) => a.id), ...(asking.passed?.length ? { passed: asking.passed } : {}) },
-    ...(style ? { style } : {}), ...(drift ? { drift } : {}), ...(takes ? { takes } : {}), ...(grounded ? { grounded } : {}), ...(hashtags ? { hashtags } : {}) });
+    ...(story ? { story } : {}),
+    ...(style ? { style } : {}), ...(drift ? { drift } : {}), ...(takes ? { takes } : {}), ...(grounded ? { grounded } : {}), ...(hashtags ? { hashtags } : {}) }; };
   // HOW TYPICAL OF THE AUTHOR THE PIECE IS (core/fidelity): read on the delivered text against the profile the build
   // installed, for the evaluation's panel. Descriptive only: nothing on this path steers by it, so no release is credited.
   const fid = argv.includes('--no-fidelity') ? null : releaseFor(c.L, c.sv, null);

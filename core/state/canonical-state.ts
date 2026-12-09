@@ -715,6 +715,12 @@ export interface DirectRecord {
   /** the editor's questions (core/direct/questions.ts): who read them, which were asked, which the person answered */
   readonly questions?: { readonly by: string; readonly asked: readonly string[]; readonly answered: readonly string[]; readonly passed?: readonly string[] };
   /**
+   * The author's own story (the record question): asked, answered, left to the writer with enter (`passed`), a follow-up
+   * asked at the terminal, and whether the piece carries it (`present`: the style reading's quote found in the piece;
+   * null where it was not read; false where none was given).
+   */
+  readonly story?: { readonly asked: true; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string };
+  /**
    * How the author writes, read on the text (core/direct/style.ts): their always-or-often habits and the steps of their
    * method no check reads, each held, not held or not read. `on` is the text read (the first draft when `steered`, the
    * delivered piece otherwise); `steered`: what the draft did not hold was told to the self-review.

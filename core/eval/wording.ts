@@ -64,6 +64,19 @@ export const SAID = {
   check: 'Check: ',
 } as const;
 
+/**
+ * WHEN THE AUTHOR'S STORY IS MISSING FROM THE PIECE, ONE PLAIN LINE SAYS SO: no score, no verdict word. Only where their
+ * story was asked for: a reply or an update of facts, where it was not needed, says nothing. Left to the writer with
+ * enter, or given and not carried (the style reading found no quote of it in the piece).
+ */
+export const STORY_SAID = {
+  none: 'No story of yours in this one. Add one: atelier fix "add the time I…"',
+  lost: 'Your story didn\'t make it into the piece: atelier fix "use my story about …"',
+} as const;
+export interface StoryFinding { readonly asked: boolean; readonly answered: boolean; readonly passed: boolean; readonly present: boolean | null }
+export const storyLine = (s: StoryFinding | null | undefined): string | null =>
+  !s?.asked ? null : s.answered ? (s.present === false ? STORY_SAID.lost : null) : s.passed ? STORY_SAID.none : null;
+
 /** The most lines said under a piece a run hands over, the way to fix it included. */
 export const AFTER_PIECE_MAX = 4;
 
@@ -72,7 +85,7 @@ export const AFTER_PIECE_MAX = 4;
  * theirs still not met, then each sentence with a name, figure, date or quote that nothing given holds. Everything else
  * (what held, what could not be checked, a possible slip) is in the full account.
  */
-export function afterPieceLines(r: Pick<EvaluationRecord, 'entries'>, spans: ReadonlyMap<string, readonly Pick<Span, 'text'>[]>, report: string): string[] {
+export function afterPieceLines(r: Pick<EvaluationRecord, 'entries'>, spans: ReadonlyMap<string, readonly Pick<Span, 'text'>[]>, report: string, story?: StoryFinding | null): string[] {
   const items = [
     ...r.entries.filter((e) => kindOf(e) === 'broken' && e.id !== 'specifics').map((e) => `${SAID.broken}${said(e)}`),
     ...r.entries.filter((e) => e.id === 'specifics' && (kindOf(e) === 'look' || kindOf(e) === 'broken')).flatMap((e) => {
@@ -81,9 +94,11 @@ export function afterPieceLines(r: Pick<EvaluationRecord, 'entries'>, spans: Rea
       return at.length ? at.map((x) => `${SAID.check}"${x.text.length > 120 ? `${x.text.slice(0, 117)}…` : x.text}" (not in your notes)`) : [`${SAID.check}a name or figure here is not in your notes: atelier report ${report}`];
     }),
   ];
-  const room = AFTER_PIECE_MAX - 1;
+  // the story line takes one of the slots, so the four-line budget holds
+  const own = storyLine(story);
+  const room = AFTER_PIECE_MAX - 1 - (own ? 1 : 0);
   const shown = items.length > room ? [...items.slice(0, room - 1), `…and ${items.length - room + 1} more: atelier report ${report}`] : items;
-  return [...shown, 'Not right? atelier fix "<what was wrong>"'];
+  return [...shown, ...(own ? [own] : []), 'Not right? atelier fix "<what was wrong>"'];
 }
 
 /**

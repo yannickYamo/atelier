@@ -54,11 +54,12 @@ export function readings(): string[] {
 // 25 Nov 2026 (owner's go, same pass): ATELIER_QUOTES_TO_WRITER=1, off until blind pairs, lets the writer quote what the notes quote.
 // 25 Nov 2026 (owner's ruling, same pass): a paragraph length is layout, not taste: on the default run it guides the writer and never holds the piece.
 // 26 Nov 2026 (owner's go, closing round): in Claude Code the skill asks before it writes.
+// 9 Dec 2026 (owner's go, the story question): +1 file, +118 lines and +23 on verify's side, and one reading (story-follow-up): the author is asked for a moment they lived, a thin answer gets one follow-up, a piece with none is written without a made-up one, and one line under the piece says so.
 const HELD = {
-  'cli/direct.ts': { files: 145, lines: 34663 },
-  'cli/commands/verify.ts': { files: 123, lines: 30495 },
+  'cli/direct.ts': { files: 146, lines: 34781 },
+  'cli/commands/verify.ts': { files: 123, lines: 30518 },
 } as const;
-const READINGS_HELD = 39;
+const READINGS_HELD = 40;
 
 describe('the code a default run can reach only goes down', () => {
   it.each(Object.entries(HELD))('%s reaches no more than it did', (entry, held) => {
