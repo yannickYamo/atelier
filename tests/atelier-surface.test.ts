@@ -60,8 +60,8 @@ export function readings(): string[] {
 // 10 Dec 2026, +52 lines for direct and +7 for verify. Draft revision, brief-stated intent, word targets and their run records.
 // 10 Dec 2026: provider-aware routing, attempt accounting, deadlines, and stage telemetry.
 const HELD = {
-  'cli/direct.ts': { files: 146, lines: 34900 },
-  'cli/commands/verify.ts': { files: 123, lines: 30690 },
+  'cli/direct.ts': { files: 146, lines: 34937 },
+  'cli/commands/verify.ts': { files: 123, lines: 30694 },
 } as const;
 const READINGS_HELD = 41;
 

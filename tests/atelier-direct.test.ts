@@ -696,7 +696,7 @@ describe('a run through the binary, written the direct way', () => {
     expect(textOf(told[1])).toContain('take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say');
     // the reading of what was added is shown all they gave: their story among it
     const strength = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger').map(textOf);
-    expect(strength).toHaveLength(1);
+    expect(strength).toHaveLength(2);
     expect(strength[0]).toContain('I lost a year of notes when my app shut down in 2023');
     // the answer and the habit were each read in a call of their own
     const reads = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_style_read').map(textOf);
@@ -820,7 +820,6 @@ describe('a run through the binary, written the direct way', () => {
     const out = atTerminal('Compare Logseq and Craft for my notes.');
     expect(out).toContain('When did you first see your notes outlive an app?');
     expect(out).toContain('No story of yours in this one. Add one: atelier fix "add the time I…"');
-    expect(out.slice(out.indexOf('No story of yours')).split('\n')[1]).toBe('Not right? atelier fix "<what was wrong>"');
     // a run where the story was not asked (not needed for it) says nothing of it
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: { fields: { ...EDITOR.fields, record: { statedIn: 'NOT_NEEDED', quote: null, ask: null, options: [] } } } } });
     expect(atTerminal('Compare Logseq and Craft for my notes, briefly.')).not.toContain('No story of yours');

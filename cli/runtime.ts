@@ -323,7 +323,11 @@ export const providerFor = (role: Role): ProviderId => {
  */
 const configuredModel = (role: Role): string | undefined =>
   roleFlag(role, 'model') ?? flag('--model') ?? process.env.ATELIER_MODEL;
-export const modelFor = (role: Role, fallback = role === 'target' ? WRITING_MODEL_DEFAULT : MODEL): string => {
+const defaultWriter = (): string => {
+  const endpoint = process.env.ANTHROPIC_BASE_URL;
+  return endpoint && !/^https:\/\/api\.anthropic\.com(?::443)?(?:\/|$)/i.test(endpoint) ? MODEL_DEFAULT : WRITING_MODEL_DEFAULT;
+};
+export const modelFor = (role: Role, fallback = role === 'target' ? defaultWriter() : MODEL): string => {
   const explicit = configuredModel(role);
   if (explicit) return explicit;
   const provider = providerFor(role);

@@ -24,7 +24,7 @@ import { STYLE_READ, STYLE_ANSWERS_MAX, styleGroups, styleItems, answerItems, st
 import * as store from '../core/state/store.js';
 import { sha } from '../core/state/receipt.js';
 import { readContext } from '../core/inference/reading.js';
-import { spend, processSpentUsd, processSpendByPurpose, spendBetween, withInferenceLimits, inferenceLimits, declined, type Budget, type InferenceClient } from '../core/inference/client.js';
+import { spend, processSpentUsd, processSpendByPurpose, spendBetween, withInferenceLimits, inferenceLimits, GenerationIncomplete, declined, type Budget, type InferenceClient } from '../core/inference/client.js';
 import { resolveProvenance } from '../core/fidelity/provenance.js';
 import { DEFAULT_SETTINGS, type ImplementationSettings } from '../core/fidelity/types.js';
 import { inferredLines } from '../core/loop/inferred.js';
@@ -401,6 +401,19 @@ async function prose(client: InferenceClient, budget: Budget, stable: string, va
   return { piece, reportedModel: r.modelId || null, schemaSent: {}, servedTask: variable, temperatureSent: r.temperatureSent ?? null, work: workRecord(field) };
 }
 
+async function reviewProse(client: InferenceClient, budget: Budget, stable: string, variable: string, ask: string, draft: string, draftTokens: number, effort: Effort): Promise<Written> {
+  const explicit = flag('--max-tokens') !== undefined;
+  const ceiling = directMaxTokens();
+  const initial = explicit ? ceiling : Math.min(ceiling, Math.max(draftTokens, 8192, wordsWritten(draft) * 4 + 4096));
+  try {
+    return await prose(client, budget, stable, variable, ask, effort, 'emit_review', initial);
+  } catch (error) {
+    if (!(error instanceof GenerationIncomplete) || error.termination.kind !== 'MAX_TOKENS') throw error;
+    const retry = explicit ? ceiling : Math.min(ceiling, initial * 2);
+    return prose(client, budget, stable, variable, ask, 'low', 'emit_review', retry);
+  }
+}
+
 /** The required rules a report finds broken, the claim lines aside (those list what to check; they are no rule of the owner's). */
 const brokenOf = (report: VerifyReport): string[] =>
   report.checked.filter((x) => acts(x) && x.result.verdict === 'VIOLATED' && !x.requirementId.startsWith('UNSOURCED')).map((x) => x.requirementId);
@@ -640,7 +653,17 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   // what the piece says beyond what the author gave, read where they gave their story; null where it was not read
   let finalText = '';
   let strength: NonNullable<DirectRecord['story']>['strength'];
-  let added: { sentence: string; says: string }[] | null = null;
+  let added: NonNullable<DirectRecord['story']>['added'] | null = null;
+  const evidence = [c.asked, ...intent.map((a) => a.answer), materialText].filter((x) => x.trim()).join('\n\n');
+  let lastStoryRead: { text: string; findings: NonNullable<DirectRecord['story']>['added'] | null } | undefined;
+  const readStory = async (text: string) => {
+    if (lastStoryRead?.text === text) return lastStoryRead.findings ?? null;
+    const meter: Budget = { spentUsd: 0, capUsd: 0.3, maxCalls: 1 };
+    const d = await readContext(STRENGTH_READ, { piece: text, given: evidence }, claimReaderClient(), claimReaderModel(), meter, 'other');
+    const findings = d.by === 'model' ? d.value.found.map(({ sentence, says }) => ({ sentence, says })) : null;
+    lastStoryRead = { text, findings };
+    return findings;
+  };
   const refine = async (draft: string): Promise<{ output: string; repair: RepairRecord | null }> => {
     draftText = draft;
     let output = draft;
@@ -659,8 +682,22 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           drift = { by: d.by, reader: d.reader, sentences: d.value.drift ?? [] };
         }
         const styleNoteNow = readBeforeReview ? styleNote(reviewItems, read?.found ?? [], drift?.sentences ?? []) : '';
+        const limits = inferenceLimits();
+        const roomForReview = !limits || ((limits.maxCalls === null || limits.maxCalls - limits.attempts > 2) && limits.capUsd - (processSpentUsd() - c.spentBefore) >= 2 * PROSE_ESTIMATE_USD + 0.3);
+        const findings = ownStory && !argv.includes('--no-style') && roomForReview
+          ? await readStory(draft) : null;
+        const storyNote = findings?.length ? [
+          'Check these passages against the author’s account. Remove or qualify unsupported details while preserving what the author actually said.',
+          ...findings.map(({ sentence, says }) => `- ${JSON.stringify(sentence)} adds ${JSON.stringify(says)}.`),
+        ].join('\n') : '';
         const reviewer = process.env.ATELIER_REVIEW_MODEL;
-        const again = await prose(reviewer ? clientAndBinding('target', reviewer).client : c.client, budget, stable, variable, reviewAsk(draft, { material: notes, edits: corrections, rules, method, style: styleNoteNow, answered: asking.answers.length > 0, noStory, storyGiven: ownStory, revision: Boolean(sourceDraft), length: lengthInstruction ? `The current draft is ${wordsWritten(draft)} words. ${lengthInstruction}` : '' }), effort, 'emit_review', runTokens);
+        const ask = reviewAsk(draft, {
+          material: notes, edits: corrections, rules, method, style: [styleNoteNow, storyNote].filter(Boolean).join('\n\n'),
+          answered: asking.answers.length > 0, noStory, storyGiven: ownStory, revision: Boolean(sourceDraft),
+          length: lengthInstruction ? `The current draft is ${wordsWritten(draft)} words. ${lengthInstruction}` : '',
+        });
+        const again = await reviewProse(reviewer ? clientAndBinding('target', reviewer).client : c.client,
+          budget, stable, variable, ask, draft, runTokens, flag('--effort') === undefined ? 'medium' : effort);
         // A REVIEW RETURNS THE PIECE, REVISED. Asked to change only what needs changing, a reply under half the draft's
         // words is no revision of it (a remark about the draft, a fragment): the draft is delivered, and it is said.
         const [was, now] = [wordsWritten(draft), wordsWritten(again.piece)];
@@ -672,7 +709,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           output = again.piece; review = { ran: true };
           if (styleNoteNow && style) style = { ...style, steered: true };
         }
-      } catch (e) { review = { ran: false, why: `the review could not run: ${(e as Error).message.split('\n')[0]}` }; c.say(`(the self-review could not run, so the first draft is delivered: ${review.why})`); }
+      } catch (e) { review = { ran: false, why: `the review could not run: ${(e as Error).message.split('\n')[0]}` }; }
     }
     // 3b. A FACT ONLY AN EXAMPLE'S CASE HELD (core/loop/grounding.ts). The writer is shown the author's pieces whole, so
     // a name or a figure of their case can land in this one as a fact about the person's. Each such sentence is
@@ -767,14 +804,10 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           draft: first.found.map((f) => ({ id: f.id, held: f.held })) };
       }
     }
-    // SAID MORE THAN THEY TOLD (core/direct/strength.ts): where the author gave their story, the delivered piece is read
-    // against everything they gave for a reason, an event or a claim beyond it. Listed under the piece; nothing changed.
     if (ownStory && !argv.includes('--no-style')) {
-      const sb: Budget = { spentUsd: 0, capUsd: Math.max(0, Math.min(0.3, budget.capUsd - budget.spentUsd)), maxCalls: 1 };
-      const given = [c.asked, ...asking.answers.map((a) => a.answer), materialText].filter((x) => x.trim()).join('\n\n');
-      const d = await readContext(STRENGTH_READ, { piece: output, given }, claimReaderClient(), claimReaderModel(), sb, 'other');
-      strength = d.by === 'model' ? 'read' : 'unavailable';
-      added = d.by === 'model' ? d.value.found.map((f) => ({ sentence: f.sentence, says: f.says })) : null;
+      const reading = await readStory(output);
+      strength = reading === null ? 'unavailable' : 'read';
+      added = reading;
     }
     finalText = output;
     return { output, repair: { ...more, passes, violatedBefore, violatedAfter: violated, originalOutputHash: sha(draft), draft, claimsToCheck: toCheck.map((t) => t.sentence),

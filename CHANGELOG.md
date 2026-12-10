@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Give direct reviews their own completion allowance and retry a truncated review at lower effort. Story findings reach the reviewer before editing. Custom Anthropic gateways default to Opus 5, and normal output keeps the review details beside the piece in a single note.
+
 - The Anthropic writer defaults to Fable 5.2. The direct editor and routing readers remain independently selectable, including on OpenAI-compatible and Gemini backends.
 - Direct runs share a deadline, attempt limit, and allowance across writing and reading. Reports include stage models and usage, distinguish unavailable story checks, and evaluate requested word length. Revision reuses only checks made on the same text.
 
