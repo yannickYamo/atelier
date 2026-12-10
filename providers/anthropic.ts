@@ -172,8 +172,8 @@ export class AnthropicInferenceClient implements InferenceClient {
     // still be sent again. Judged by what the set says on return, they were taken for a second refusal and thrown,
     // and a reader was reported as "could not run" on a model that only takes no temperature.
     const withTemperature = !fixedSampling(this.modelId) && !noTemperature.has(this.modelId) && (req.temperature ?? this.defaultTemperature) !== undefined;
-    // Sonnet 5.5 rejects forced tools on supported gateways. Other models retain the learned fallback.
-    const forced = !/^claude-(?:sonnet-5-5|fable-5-2)(?:[-.:]|$)/i.test(this.modelId) && !noForcedChoice.has(this.modelId);
+    // Sonnet 5.5 and Opus 5.5 reject forced tools on supported gateways. Other models retain the learned fallback.
+    const forced = !/^claude-(?:sonnet-5-5|opus-5-5|fable-5-2)(?:[-.:]|$)/i.test(this.modelId) && !noForcedChoice.has(this.modelId);
     const withThinking = !alwaysAdaptive(this.modelId) && !noThinkingField.has(this.modelId);
     const withBetween = betweenTools.has(this.modelId);
     try {
