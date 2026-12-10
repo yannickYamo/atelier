@@ -424,7 +424,7 @@ describe('a provider that refuses the key is said in one line, request id kept',
 
   it('through the binary: an unserved default reader is swapped for the target model, said in one line', async () => {
     const out = await runAsync({ ANTHROPIC_API_KEY: 'sk-test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}/unserved` }, 'discover', '--no-contrast');
-    expect(out).toMatch(/claude-fable-5, the default reader, is not served by this backend; reading your work with claude-opus-5 instead/);
+    expect(out).toMatch(/claude-fable-5, the default reader, is not served by this backend; reading your work with claude-fable-5-2 instead/);
     // the replacement then ran (and met this backend's credit refusal), so the swap reached a real call
     expect(out).toMatch(/the API key has no credit left/);
     expect(out).not.toMatch(/not_found_error/);
@@ -438,7 +438,7 @@ describe('a provider that refuses the key is said in one line, request id kept',
   }, 60_000);
 
   it('through the binary, an OpenAI-compatible backend: a refused key is one line, request id kept', async () => {
-    const out = await runAsync({}, 'discover', '--no-contrast', '--provider', 'openai-compatible', '--base-url', `http://127.0.0.1:${port}`, '--model', 'm', '--api-key-env', 'NOPE_KEY');
+    const out = await runAsync({ NOPE_KEY: 'scripted-rejected-key' }, 'discover', '--no-contrast', '--provider', 'openai-compatible', '--base-url', `http://127.0.0.1:${port}`, '--model', 'm', '--api-key-env', 'NOPE_KEY');
     expect(out).toMatch(/^EXIT:1/);
     expect(out).toMatch(/the API key was not accepted \(HTTP 401\).*request id req_oai7/);
     expect(out).not.toMatch(/Incorrect API key provided/);

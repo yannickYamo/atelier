@@ -9,7 +9,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { InferenceClient, InferenceRequest, InferenceResult, InferenceTermination } from '../core/inference/client.js';
-import { budgetUsd, inferenceTimeoutMs, INFERENCE_MAX_RETRIES, GenerationIncomplete, ModelUnavailable, isUnknownModel } from '../core/inference/client.js';
+import { budgetUsd, inferenceTimeoutMs, INFERENCE_MAX_RETRIES, countAdapterRetry, hasInferenceDeadline, recordDiscardedUsage, GenerationIncomplete, ModelUnavailable, isUnknownModel } from '../core/inference/client.js';
 import { ANTHROPIC_PRICING, costOf, priceFor, type Pricing } from './pricing.js';
 import { traceCall } from '../core/state/trace.js';
 
@@ -65,6 +65,8 @@ export function accountRefusal(status: number | undefined, body: string, request
 
 /** Models this process has seen refuse forced tool choice. Learned from the API's own 400, not listed. */
 const noForcedChoice = new Set<string>();
+const fixedSampling = (model: string): boolean => /^claude-(?:fable-5-2|(?:sonnet|opus|haiku)-5-5)(?:[-.:]|$)/i.test(model);
+const alwaysAdaptive = (model: string): boolean => /^claude-fable-5-2(?:[-.:]|$)/i.test(model);
 /** Models that rejected a `temperature` setting: asked once, then called without one. */
 const noTemperature = new Set<string>();
 /** Models that refused `output_config.effort`: a prose call to them is sent without it, once known. */
@@ -169,34 +171,39 @@ export class AnthropicInferenceClient implements InferenceClient {
     // reader's) are all refused for the same reason at once: the first to come back records it, and the others must
     // still be sent again. Judged by what the set says on return, they were taken for a second refusal and thrown,
     // and a reader was reported as "could not run" on a model that only takes no temperature.
-    const withTemperature = !noTemperature.has(this.modelId) && (req.temperature ?? this.defaultTemperature) !== undefined;
-    const forced = !noForcedChoice.has(this.modelId);
-    const withThinking = !noThinkingField.has(this.modelId);
+    const withTemperature = !fixedSampling(this.modelId) && !noTemperature.has(this.modelId) && (req.temperature ?? this.defaultTemperature) !== undefined;
+    // Sonnet 5.5 rejects forced tools on supported gateways. Other models retain the learned fallback.
+    const forced = !/^claude-(?:sonnet-5-5|fable-5-2)(?:[-.:]|$)/i.test(this.modelId) && !noForcedChoice.has(this.modelId);
+    const withThinking = !alwaysAdaptive(this.modelId) && !noThinkingField.has(this.modelId);
     const withBetween = betweenTools.has(this.modelId);
     try {
       res = await this.create(req, forced);
       // ASKED IN WORDS, ANSWERED IN WORDS: a reply under `auto` that ended with no tool call is asked for once more.
-      if (!forced && res.stop_reason === 'end_turn' && !res.content.some((c) => c.type === 'tool_use')) res = await this.create(req, forced);
+      if (!forced && res.stop_reason === 'end_turn' && !res.content.some((c) => c.type === 'tool_use')) {
+        this.discard(res);
+        countAdapterRetry();
+        res = await this.create(req, forced);
+      }
     } catch (e) {
       // A model that takes no temperature: remembered, and the same call sent again without one.
       if (refusesTemperature(e) && withTemperature) {
         noTemperature.add(this.modelId);
-        return this.complete(req);
+        countAdapterRetry(); return this.complete(req);
       }
       if (wantsBetweenTools(e) && !withBetween) {
         betweenTools.add(this.modelId);
-        return this.complete(req);
+        countAdapterRetry(); return this.complete(req);
       }
       if (refusesThinking(e) && withThinking) {
         noThinkingField.add(this.modelId);
-        return this.complete(req);
+        countAdapterRetry(); return this.complete(req);
       }
       // Once only: a call already sent without forced choice that is still refused for it is an error, not a loop of paid calls.
       if (!refusesForcedChoice(e) || !forced) throw plainFailure(e, this.modelId) ?? e;
       // A model can refuse both, one 400 at a time: the call without forced choice may then be refused for its
       // temperature. Asked again from the top, each refusal is remembered once, so this ends.
       noForcedChoice.add(this.modelId);
-      return this.complete(req);
+      countAdapterRetry(); return this.complete(req);
     }
     // what THIS call was sent with, not what the shared set says on return
     return { ...this.read(req, res), thinkingSent: withThinking ? 'disabled' : null };
@@ -207,7 +214,7 @@ export class AnthropicInferenceClient implements InferenceClient {
    * cut by a request timeout. The reply's text is the piece. A model that takes no temperature is remembered as above.
    */
   private async completePlain(req: InferenceRequest, plain: NonNullable<InferenceRequest['plain']>): Promise<InferenceResult> {
-    const temperature = noTemperature.has(this.modelId) ? undefined : req.temperature ?? this.defaultTemperature;
+    const temperature = fixedSampling(this.modelId) || noTemperature.has(this.modelId) ? undefined : req.temperature ?? this.defaultTemperature;
     let res: Anthropic.Message;
     try {
       res = await this.client.messages.stream({
@@ -217,19 +224,20 @@ export class AnthropicInferenceClient implements InferenceClient {
         ...(plain.effort && !noEffort.has(this.modelId) ? { output_config: { effort: plain.effort } } : {}),
         system: [
           ...(req.stableBlock ? [{ type: 'text' as const, text: req.stableBlock, cache_control: { type: 'ephemeral' as const } }] : []),
-          ...(req.variableBlock ? [{ type: 'text' as const, text: req.variableBlock }] : []),
+          ...(req.variableBlock ? [{ type: 'text' as const, text: req.variableBlock, ...(req.cacheVariableBlock ? { cache_control: { type: 'ephemeral' as const } } : {}) }] : []),
         ],
         messages: [{ role: 'user', content: req.userMessage }],
-      }, { timeout: inferenceTimeoutMs(req.maxTokens) }).finalMessage();
+      }, { timeout: inferenceTimeoutMs(req.maxTokens, 180_000), ...(hasInferenceDeadline() ? { maxRetries: 0 } : {}) }).finalMessage();
     } catch (e) {
-      if (refusesTemperature(e) && temperature !== undefined) { noTemperature.add(this.modelId); return this.completePlain(req, plain); }
+      if (refusesTemperature(e) && temperature !== undefined) { noTemperature.add(this.modelId); countAdapterRetry(); return this.completePlain(req, plain); }
       // A model that takes no effort setting: remembered, and the piece asked for again without it.
-      if (refusesEffort(e) && plain.effort && !noEffort.has(this.modelId)) { noEffort.add(this.modelId); return this.completePlain(req, plain); }
+      if (refusesEffort(e) && plain.effort && !noEffort.has(this.modelId)) { noEffort.add(this.modelId); countAdapterRetry(); return this.completePlain(req, plain); }
       throw plainFailure(e, this.modelId) ?? e;
     }
     const u = res.usage as { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
     const termination = anthropicTermination(res.stop_reason);
     if (termination.kind !== 'COMPLETE') {
+      this.discard(res);
       throw new GenerationIncomplete(termination, termination.kind === 'MAX_TOKENS'
         ? `the model stopped at the ${req.maxTokens}-token limit before finishing the piece. Nothing was recorded.`
         : `${this.modelId} stopped for "${termination.kind === 'OTHER' ? termination.providerValue : termination.kind}" before finishing the piece (call: ${req.toolName}). Nothing was recorded.`, u.output_tokens);
@@ -244,14 +252,14 @@ export class AnthropicInferenceClient implements InferenceClient {
 
   /** One request. `forced`: the tool call is required; otherwise it is asked for in words. */
   private create(req: InferenceRequest, forced: boolean): Promise<Anthropic.Message> {
-    const temperature = noTemperature.has(this.modelId) ? undefined : req.temperature ?? this.defaultTemperature;
+    const temperature = fixedSampling(this.modelId) || noTemperature.has(this.modelId) ? undefined : req.temperature ?? this.defaultTemperature;
     return this.client.messages.create({
       model: this.modelId,
       max_tokens: req.maxTokens,
       // eslint-disable-next-line @typescript-eslint/no-deprecated -- older models and gateways take it; a refusal is caught and remembered (noTemperature)
       ...(temperature === undefined ? {} : { temperature }),
       // `between_tools` is what the newest models take for thinking off; the SDK's type lags the API, so it is cast
-      ...(noThinkingField.has(this.modelId) ? {} : betweenTools.has(this.modelId) ? { thinking: { type: 'between_tools' } as unknown as { type: 'disabled' } } : { thinking: { type: 'disabled' as const } }),
+      ...(alwaysAdaptive(this.modelId) || noThinkingField.has(this.modelId) ? {} : betweenTools.has(this.modelId) ? { thinking: { type: 'between_tools' } as unknown as { type: 'disabled' } } : { thinking: { type: 'disabled' as const } }),
       // STABLE first and cached; VARIABLE second and not, unless the caller says it repeats across a run's calls
       // (`cacheVariableBlock`: the claim reader's material). Reversing these still works and costs ~9x.
       //
@@ -278,8 +286,15 @@ export class AnthropicInferenceClient implements InferenceClient {
       // Per-request, because the bound depends on how much was asked for. Without it this inherits
       // the SDK's ten-minute default on every call regardless of size, and a stalled discovery run
       // spends twenty minutes over two retries before saying anything.
-      timeout: inferenceTimeoutMs(req.maxTokens),
+      timeout: inferenceTimeoutMs(req.maxTokens, 60_000),
+      ...(hasInferenceDeadline() ? { maxRetries: 0 } : {}),
     });
+  }
+
+  private discard(res: Anthropic.Message): void {
+    const u = res.usage;
+    const usage = { inputTokens: u.input_tokens, outputTokens: u.output_tokens, cacheReadTokens: u.cache_read_input_tokens ?? 0, cacheWriteTokens: u.cache_creation_input_tokens ?? 0 };
+    recordDiscardedUsage(costOf(this.pricing, usage, false), usage);
   }
 
   /** The response, read: termination first, then the tool call. An account refusal or unknown model was said plainly above. */
@@ -292,6 +307,7 @@ export class AnthropicInferenceClient implements InferenceClient {
     // failure that reads as the model's fault, on a call the model was never allowed to finish.
     // That misattribution is what a retracted coverage effect was built on.
     if (termination.kind !== 'COMPLETE') {
+      this.discard(res);
       throw new GenerationIncomplete(termination,
         termination.kind === 'MAX_TOKENS'
           ? `the model stopped at the ${req.maxTokens}-token limit before completing the object. `
@@ -301,7 +317,10 @@ export class AnthropicInferenceClient implements InferenceClient {
     }
 
     const block = res.content.find((c): c is Anthropic.ToolUseBlock => c.type === 'tool_use');
-    if (!block) throw new Error(`inference returned no tool_use block (stop_reason: ${res.stop_reason}). The schema was not satisfied.`);
+    if (!block) {
+      this.discard(res);
+      throw new Error(`inference returned no tool_use block (stop_reason: ${res.stop_reason}). The schema was not satisfied.`);
+    }
 
     const usage = {
       inputTokens: u.input_tokens, cacheReadTokens: u.cache_read_input_tokens ?? 0,
@@ -313,7 +332,7 @@ export class AnthropicInferenceClient implements InferenceClient {
     // NULL, AND IT IS A PROTOCOL FACT RATHER THAN AN OMISSION. The Messages API does not expose
     // per-token logprobs, so an instrument that reads a distribution cannot run on this adapter. It
     // must say which backend it needs instead of quietly producing a weaker reading here.
-    const temperatureSent = noTemperature.has(this.modelId) ? null : req.temperature ?? this.defaultTemperature ?? null;
+    const temperatureSent = fixedSampling(this.modelId) || noTemperature.has(this.modelId) ? null : req.temperature ?? this.defaultTemperature ?? null;
     // Sent with thinking off, a response should hold no thinking block; one that does is counted, never dropped silently.
     const thinkingBlocks = res.content.filter((c) => c.type === 'thinking' || c.type === 'redacted_thinking').length;
     return { json: block.input, modelId: res.model, ...usage, cost, costUsd: budgetUsd(cost), logprobs: null, termination, temperatureSent, thinkingBlocks };

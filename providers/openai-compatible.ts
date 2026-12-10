@@ -23,7 +23,7 @@
 // anyway. Nothing in the contract had to change to say that.
 
 import type { InferenceClient, InferenceRequest, InferenceResult, InferenceTermination } from '../core/inference/client.js';
-import { budgetUsd, inferenceTimeoutMs, GenerationIncomplete, ModelUnavailable, isUnknownModel } from '../core/inference/client.js';
+import { budgetUsd, inferenceTimeoutMs, GenerationIncomplete, recordDiscardedUsage, ModelUnavailable, isUnknownModel } from '../core/inference/client.js';
 import { OPENAI_COMPATIBLE_PRICING, costOf, isLocalBackend, priceFor, type Pricing } from './pricing.js';
 import { accountRefusal } from './anthropic.js';
 import { traceCall } from '../core/state/trace.js';
@@ -92,6 +92,7 @@ export interface OpenAICompatibleConfig {
  * a verified backend, and the README table is written from those runs.
  */
 export const BACKEND_PRESETS: Readonly<Record<string, { baseUrl: string; tokenLimitParam: TokenLimitParam }>> = {
+  gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', tokenLimitParam: 'max_tokens' },
   openai: { baseUrl: 'https://api.openai.com/v1', tokenLimitParam: 'max_completion_tokens' },
   openrouter: { baseUrl: 'https://openrouter.ai/api/v1', tokenLimitParam: 'max_tokens' },
   groq: { baseUrl: 'https://api.groq.com/openai/v1', tokenLimitParam: 'max_tokens' },
@@ -167,7 +168,10 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
     }
   }
 
-  private key(): string | undefined { return this.cfg.apiKey ?? process.env.OPENAI_API_KEY; }
+  private key(): string | undefined {
+    const fallback = this.cfg.backendName === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY;
+    return this.cfg.apiKey ?? fallback;
+  }
 
   /** Public so a conformance run can report the binding it exercised. */
   describe(): { backend: string; baseUrl: string; model: string; mode: StructuredOutputMode; local: boolean; tokenLimitParam: TokenLimitParam; strictSchema: boolean } {
@@ -186,10 +190,15 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
       { role: 'user', content: req.userMessage },
     ];
 
+    // Only the native OpenAI backend gets OpenAI-specific reasoning parameters.
+    const nativeReasoning = this.cfg.backendName === 'openai' && /^gpt-5(?:[.-]|$)/i.test(this.cfg.modelId);
+    const temperature = nativeReasoning ? this.cfg.temperature : req.temperature ?? this.cfg.temperature;
+    const effort = req.plain?.effort;
     const body: Record<string, unknown> = {
       model: this.cfg.modelId, messages,
       [this.cfg.tokenLimitParam ?? 'max_tokens']: req.maxTokens,
-      ...((req.temperature ?? this.cfg.temperature) === undefined ? {} : { temperature: req.temperature ?? this.cfg.temperature }),
+      ...(temperature === undefined ? {} : { temperature }),
+      ...(nativeReasoning && effort ? { reasoning_effort: effort === 'max' || effort === 'xhigh' ? 'high' : effort } : {}),
       // ASKED FOR ONLY WHERE A CALLER WANTS THEM. Logprobs enlarge every response, and a reading
       // nobody consumes is a cost with no consumer. The instrument that reads a distribution sets
       // `wantLogprobs`; ordinary generation does not.
@@ -197,7 +206,7 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
     };
     const strict = this.cfg.strictSchema !== false;
     // A PIECE AS PROSE (`req.plain`, the direct writer): no function and no response format; the message is the piece.
-    // The effort is not sent: this protocol has no one field every backend takes for it.
+    // OpenAI-compatible gateways keep their own effort defaults.
     if (!req.plain && this.mode === 'FORCED_TOOL_CALL') {
       body.tools = [{ type: 'function', function: { name: req.toolName, description: req.toolDescription, parameters: req.schema, ...(strict ? { strict: true } : {}) } }];
       body.tool_choice = { type: 'function', function: { name: req.toolName } };
@@ -210,7 +219,19 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
     // sent users to change a setting that was never the problem: an empty array was reported as
     // "this backend does not support forced function calling", advice that cannot help and that
     // `atelier check` would then record as a capability the backend may well have.
+    const u = res.usage ?? {};
+    const cacheRead = u.prompt_tokens_details?.cached_tokens ?? 0;
+    const usage = {
+      // `prompt_tokens` on this protocol INCLUDES cached tokens; the contract's `inputTokens` is the
+      // uncached remainder, so subtracting is what makes the two providers' numbers comparable.
+      inputTokens: Math.max(0, (u.prompt_tokens ?? 0) - cacheRead),
+      cacheReadTokens: cacheRead, cacheWriteTokens: 0, outputTokens: u.completion_tokens ?? 0,
+    };
+    const pricing = this.cfg.pricing !== undefined ? this.cfg.pricing : priceFor(OPENAI_COMPATIBLE_PRICING, this.cfg.modelId);
+    const cost = costOf(pricing, usage, this.local);
+    const discard = (): void => { if (res.usage) recordDiscardedUsage(cost, usage); };
     if (!res.choices?.length) {
+      discard();
       throw new Error(
         `${this.backend} returned HTTP 200 with no choices for model "${this.cfg.modelId}".\n`
         + `  That is a backend or routing fault rather than a missing capability — nothing was generated,\n`
@@ -222,6 +243,7 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
 
     // ── EVERY WAY THIS CAN FAIL, NAMED ─────────────────────────────────────────────────────────
     if (choice?.message?.refusal) {
+      discard();
       throw new GenerationIncomplete({ kind: 'REFUSAL' },
         `${this.backend} refused the request: ${choice.message.refusal}. No candidates were produced.`);
     }
@@ -229,17 +251,20 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
     // content failure, and the fact must travel as a typed value so a study can COUNT it.
     const termination = openAiTermination(finish);
     if (termination.kind === 'MAX_TOKENS') {
+      discard();
       throw new GenerationIncomplete(termination,
         `${this.backend} stopped at the ${req.maxTokens}-token limit before completing the object.\n`
         + `  A truncated structured output is not a partial answer, it is an unparseable one. Nothing was recorded.`,
         res.usage?.completion_tokens ?? null);
     }
     if (termination.kind === 'CONTENT_FILTER') {
+      discard();
       throw new GenerationIncomplete(termination,
         `${this.backend} filtered the response (finish_reason: content_filter). Nothing was recorded.`);
     }
 
     if (req.plain && termination.kind === 'COMPLETE' && !choice?.message?.content?.trim()) {
+      discard();
       throw new Error(`${this.backend} returned no text for the piece (finish_reason: ${finish}). Nothing was recorded.`);
     }
     const raw = req.plain ? JSON.stringify({ piece: choice?.message?.content ?? '' })
@@ -248,6 +273,7 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
         : choice?.message?.content;
 
     if (raw === undefined || raw === null || raw === '') {
+      discard();
       throw new CapabilityUnsupported(
         this.mode === 'FORCED_TOOL_CALL' ? 'forced function calling' : 'json_schema response format',
         this.backend,
@@ -259,22 +285,13 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
 
     let json: unknown;
     try { json = JSON.parse(raw); } catch {
+      discard();
       throw new Error(
         `${this.backend} returned a "${req.toolName}" payload that is not valid JSON.\n`
         + `  This is a structured-output failure, not a taste failure — the model was never constrained.\n`
         + `  First 200 characters: ${raw.slice(0, 200)}`);
     }
 
-    const u = res.usage ?? {};
-    const cacheRead = u.prompt_tokens_details?.cached_tokens ?? 0;
-    const usage = {
-      // `prompt_tokens` on this protocol INCLUDES cached tokens; the contract's `inputTokens` is the
-      // uncached remainder, so subtracting is what makes the two providers' numbers comparable.
-      inputTokens: Math.max(0, (u.prompt_tokens ?? 0) - cacheRead),
-      cacheReadTokens: cacheRead, cacheWriteTokens: 0, outputTokens: u.completion_tokens ?? 0,
-    };
-    const pricing = this.cfg.pricing !== undefined ? this.cfg.pricing : priceFor(OPENAI_COMPATIBLE_PRICING, this.cfg.modelId);
-    const cost = costOf(pricing, usage, this.local);
     // MAPPED, NEVER INVENTED. A backend on this protocol that returns nothing here yields null,
     // which is the honest answer and the one a reader has to handle.
     const lp = choice.logprobs?.content;
@@ -284,7 +301,7 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
       : null;
     // Reasoning text returned beside the answer is this protocol's thinking block: counted, so a caller can see it ran.
     const reasoning = [choice.message?.reasoning_content, choice.message?.reasoning].filter((x) => typeof x === 'string' && x.trim()).length;
-    return { json, modelId: res.model ?? this.cfg.modelId, ...usage, cost, costUsd: budgetUsd(cost), logprobs, termination, temperatureSent: req.temperature ?? this.cfg.temperature ?? null,
+    return { json, modelId: res.model ?? this.cfg.modelId, ...usage, cost, costUsd: budgetUsd(cost), logprobs, termination, temperatureSent: temperature ?? null,
       thinkingBlocks: reasoning ? 1 : 0 };
   }
 
@@ -294,7 +311,7 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
     const ac = new AbortController();
     // A local model on modest hardware is slow rather than broken, so the default is generous and
     // scales with what was asked for. `fetch` alone would hang forever.
-    const t = setTimeout(() => { ac.abort(); }, this.cfg.timeoutMs ?? inferenceTimeoutMs(maxTokens));
+    const t = setTimeout(() => { ac.abort(); }, inferenceTimeoutMs(maxTokens, this.cfg.timeoutMs ?? 180_000));
     let r: Response;
     try {
       r = await fetch(url, {
@@ -306,28 +323,32 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
       const why = (e as Error).name === 'AbortError' ? 'it timed out' : (e as Error).message;
       // `cause` keeps the original. Without it a DNS failure, a refused connection and a bad TLS
       // handshake all read as the same sentence, and the one detail that identifies which is lost.
+      clearTimeout(t);
       throw new Error(`could not reach ${this.backend} at ${url}: ${why}`, { cause: e });
-    } finally { clearTimeout(t); }
-
-    if (!r.ok) {
-      const text = await r.text().catch(() => '');
-      // A backend that rejects `strict` is not a broken backend, and the raw 400 does not say so.
-      // Naming the flag is the difference between "this tool does not work with my server" and one
-      // documented option.
-      if (r.status === 400 && /\bstrict\b/i.test(text) && this.cfg.strictSchema !== false) {
-        throw new Error(
-          `${this.backend} does not accept \`strict\` schema enforcement.\n`
-          + `  ${text.slice(0, 200)}\n`
-          + `  Ask for the schema without it:  --strict-schema off\n`
-          + `  The model is then instructed by the schema rather than validated against it, which is a\n`
-          + `  weaker guarantee. Atelier will not drop it silently, so the record says which you used.`);
-      }
-      // An account refusal (no credit, a key refused) is one plain line, not the backend's raw JSON.
-      const plain = accountRefusal(r.status, text, r.headers.get('x-request-id') ?? r.headers.get('request-id'));
-      if (plain) throw new Error(`${this.backend}: ${plain}`);
-      if (isUnknownModel(r.status, text)) throw new ModelUnavailable(this.cfg.modelId, `${this.backend}: ${text}`);
-      throw new Error(`${this.backend} returned HTTP ${r.status} for ${url}. ${text.slice(0, 400)}`);
     }
-    return await r.json() as ChatResponse;
+
+    try {
+      if (!r.ok) {
+        const text = await r.text().catch(() => '');
+        // A backend that rejects `strict` is not a broken backend, and the raw 400 does not say so.
+        // Naming the flag is the difference between "this tool does not work with my server" and one
+        // documented option.
+        if (r.status === 400 && /\bstrict\b/i.test(text) && this.cfg.strictSchema !== false) {
+          throw new Error(
+            `${this.backend} does not accept \`strict\` schema enforcement.\n`
+            + `  ${text.slice(0, 200)}\n`
+            + `  Ask for the schema without it:  --strict-schema off\n`
+            + `  The model is then instructed by the schema rather than validated against it, which is a\n`
+            + `  weaker guarantee. Atelier will not drop it silently, so the record says which you used.`);
+        }
+        // An account refusal (no credit, a key refused) is one plain line, not the backend's raw JSON.
+        const plain = accountRefusal(r.status, text, r.headers.get('x-request-id') ?? r.headers.get('request-id'));
+        if (plain) throw new Error(`${this.backend}: ${plain}`);
+        if (isUnknownModel(r.status, text)) throw new ModelUnavailable(this.cfg.modelId, `${this.backend}: ${text}`);
+        throw Object.assign(new Error(`${this.backend} returned HTTP ${r.status} for ${url}. ${text.slice(0, 400)}`),
+          { status: r.status, retryAfter: r.headers.get('retry-after') });
+      }
+      return await r.json() as ChatResponse;
+    } finally { clearTimeout(t); }
   }
 }

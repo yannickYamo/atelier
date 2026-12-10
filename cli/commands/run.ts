@@ -18,7 +18,7 @@ import { OTHER_MODEL_NOTE, DECLINED_NOTE } from '../guided.js';
 import { planFor } from '../../core/plan/execution-plan.js';
 import type { EvalSummary } from '../../core/eval/summary.js';
 import { listEvals } from '../../core/state/eval-store.js';
-import type { StandardVersion, InferredItem } from '../../core/state/canonical-state.js';
+import type { StandardVersion, InferredItem, DirectRecord } from '../../core/state/canonical-state.js';
 import { afterPieceLines, type StoryFinding } from '../../core/eval/wording.js';
 import type { Span } from '../../core/observers/registry.js';
 import { inferredLines } from '../../core/loop/inferred.js';
@@ -210,7 +210,13 @@ export async function run(): Promise<void> {
     // a name or figure nothing given holds is said in the sentence it stands in (the run's list of sentences to check)
     const toCheck = ((result as { toCheck?: readonly unknown[] }).toCheck ?? []).map((x) => (typeof x === 'string' ? x : (x as { sentence?: string }).sentence ?? '')).filter(Boolean);
     const spans = new Map<string, readonly Pick<Span, 'text' | 'why'>[]>([...Object.entries((result as { brokenAt?: Record<string, Span[]> }).brokenAt ?? {}), ['specifics', toCheck.map((text) => ({ text, why: '' }))]]);
-    for (const l of afterPieceLines(card.record, spans, result.invocationId, (result.direct as { story?: StoryFinding } | undefined)?.story)) console.log(l);
+    const direct = result.direct as Pick<DirectRecord, 'method' | 'revision' | 'style'> & { story?: StoryFinding } | undefined;
+    const length = (result.inferred ?? []).filter((item) => item.kind === 'length').map((item) => `Length: ${item.settled} for ${item.what.replace(/^the request asks for /, '')}.`);
+    const method = direct?.revision && direct.method && direct.style?.on === 'piece' && direct.style.by === 'model'
+      ? direct.style.found.filter((step) => step.kind === 'step' && step.held === false)
+        .map((step) => `Method to review: ${step.text.slice(0, 110)}`)
+      : [];
+    for (const l of afterPieceLines(card.record, spans, result.invocationId, direct?.story, [...length, ...method])) console.log(l);
     if (goes === 'PERSON') console.log(`Sent to a person: atelier rate ${result.invocationId} yes|no`);
   }
   if (typed.report) console.log(`\n${result.report.join('\n')}`);

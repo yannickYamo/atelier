@@ -1,4 +1,5 @@
 import type { Voice } from '../core/compiler/voice.js';
+import type { InferenceTrace } from '../core/state/canonical-state.js';
 import { stepGuarded } from '../core/inference/step-guard.js';
 import { setDraftMaxTokens, DEFAULT_DRAFT_MAX_TOKENS } from '../core/loop/run-once.js';
 import { parseArgs } from 'node:util';
@@ -86,12 +87,12 @@ export const VALUED_OPTIONS: readonly string[] = ['correcting', 'moves', 'set-as
   'pipeline', 'effort', 'piece-chars', 'card',
   // `atelier keep`: the request a kept piece answered, when no run is behind it
   'request',
-  'api-key-env', 'applies-when', 'arm-set', 'backend', 'base-url', 'brief',
+  'api-key-env', 'discovery-api-key-env', 'target-api-key-env', 'applies-when', 'arm-set', 'backend', 'base-url', 'brief',
   'candidate', 'cap', 'complaint', 'context', 'decision',
   'declare-viewed', 'decisions', 'description', 'drafts', 'discovery-backend', 'discovery-base-url', 'discovery-model',
   'discovery-price-in', 'discovery-price-out', 'discovery-provider', 'discovery-strict-schema', 'discovery-structured-output',
   'exclude', 'exemplar', 'method-text', 'from', 'from-hook', 'held-out', 'host', 'id', 'intent', 'invocation', 'kind', 'mode', 'pack',
-  'add', 'labels', 'materiality', 'measure', 'form', 'max-calls', 'model', 'name', 'note', 'pick',
+  'add', 'labels', 'materiality', 'measure', 'form', 'max-calls', 'timeout-ms', 'model', 'name', 'note', 'pick',
   'one-pager', 'pick', 'price-in', 'price-out', 'provenance', 'provider', 'claims', 'claims-model',
   'candidates', 'compiled', 'contexts', 'contrast-cap', 'contexts-exercising', 'control', 'frozen-at', 'max-tokens',
   'cap', 'cases', 'development', 'expert-consistency', 'key', 'observation', 'observer-kappa', 'out', 'page', 'probe-cap', 'prose', 'standard', 'target',
@@ -259,6 +260,7 @@ import { cardSentence } from '../core/direct/card.js';
 // backend has never heard of.
 /** The built-in defaults themselves, whatever the environment names: where a refusal falls back to when one model was named for every role. */
 export const MODEL_DEFAULT = 'claude-opus-5';
+export const WRITING_MODEL_DEFAULT = 'claude-fable-5-2';
 export const PROPOSER_DEFAULT = 'claude-fable-5';
 export const MODEL = process.env.ATELIER_MODEL ?? MODEL_DEFAULT;
 export const PROPOSER = process.env.ATELIER_PROPOSER_MODEL ?? PROPOSER_DEFAULT;
@@ -319,8 +321,10 @@ export const providerFor = (role: Role): ProviderId => {
  * confusing HTTP 404 at best and, on a permissive backend, a silent substitution — an inference run
  * whose provenance names a model that never touched it.
  */
-export const modelFor = (role: Role, fallback = MODEL): string => {
-  const explicit = roleFlag(role, 'model') ?? flag('--model') ?? process.env.ATELIER_MODEL;
+const configuredModel = (role: Role): string | undefined =>
+  roleFlag(role, 'model') ?? flag('--model') ?? process.env.ATELIER_MODEL;
+export const modelFor = (role: Role, fallback = role === 'target' ? WRITING_MODEL_DEFAULT : MODEL): string => {
+  const explicit = configuredModel(role);
   if (explicit) return explicit;
   const provider = providerFor(role);
   if (provider !== 'anthropic') {
@@ -349,7 +353,7 @@ export const proposerIsDefault = (): boolean => proposerModel() === PROPOSER && 
 
 /** Whether a role has a model without dying for one: set explicitly, or an Anthropic default applies. */
 export const hasModelFor = (role: Role): boolean =>
-  Boolean(roleFlag(role, 'model') ?? flag('--model') ?? process.env.ATELIER_MODEL) || providerFor(role) === 'anthropic';
+  Boolean(configuredModel(role)) || providerFor(role) === 'anthropic';
 
 /** The model that diagnoses and proposes repairs. Every such command resolves it here, so `check` verifies it. */
 export const diagnoserModel = (): string => modelFor('discovery');
@@ -426,11 +430,23 @@ export const thinkingOfCalls = (calls: readonly CallSeen[]): 'disabled' | null =
 export const thinkingBlocksOfCalls = (calls: readonly CallSeen[]): number => calls.reduce((n, c) => n + (c.thinkingBlocks ?? 0), 0);
 // Every client the CLI makes carries the step guard (core/inference/step-guard.ts): while a repair chain runs, a call
 // outside a step and outside a registered reader is an error.
-const observed = (role: Role, client: InferenceClient): InferenceClient => stepGuarded({
+const callTrace: InferenceTrace[] = [];
+export const inferenceTrace = (): readonly InferenceTrace[] => callTrace;
+const observed = (role: Role, requestedModel: string, client: InferenceClient): InferenceClient => stepGuarded({
   complete: async (req) => {
-    const r = await client.complete(req);
-    seenCalls.push({ role, modelId: r.modelId, thinkingSent: r.thinkingSent, thinkingBlocks: r.thinkingBlocks ?? 0 });
-    return r;
+    const started = Date.now();
+    const common = { stage: req.toolName, role, requestedModel, maxTokens: req.maxTokens };
+    try {
+      const r = await client.complete(req);
+      seenCalls.push({ role, modelId: r.modelId, thinkingSent: r.thinkingSent, thinkingBlocks: r.thinkingBlocks ?? 0 });
+      callTrace.push({ ...common, status: 'ok', model: r.modelId, durationMs: Date.now() - started,
+        inputTokens: r.inputTokens, outputTokens: r.outputTokens, cacheReadTokens: r.cacheReadTokens, cacheWriteTokens: r.cacheWriteTokens,
+        billingUsd: r.cost.billingUsd });
+      return r;
+    } catch (error) {
+      callTrace.push({ ...common, status: 'failed', durationMs: Date.now() - started, error: error instanceof Error ? error.name : 'Error' });
+      throw error;
+    }
   },
 });
 
@@ -447,7 +463,7 @@ export function clientAndBinding(role: Role, modelOverride?: string): { client: 
 
   if (provider === 'anthropic') {
     return {
-      client: observed(role, new AnthropicInferenceClient(model, undefined, priceOverride ?? priceFor(ANTHROPIC_PRICING, model), temperature)),
+      client: observed(role, model, new AnthropicInferenceClient(model, undefined, priceOverride ?? priceFor(ANTHROPIC_PRICING, model), temperature)),
       binding: { providerAdapter: 'anthropic', backend: 'api.anthropic.com', requestedModel: model,
         structuredOutput: 'NATIVE_TOOL_USE', parameters, runtimeProfile: null },
     };
@@ -457,7 +473,8 @@ export function clientAndBinding(role: Role, modelOverride?: string): { client: 
   const baseUrl = baseUrlFor(role);
   const structuredOutput = structuredOutputFor(role);
   const strictSchema = strictSchemaFor(role);
-  const apiKeyEnv = flag('--api-key-env');
+  const apiKeyEnv = roleFlag(role, 'api-key-env') ?? flag('--api-key-env');
+  if (apiKeyEnv && !process.env[apiKeyEnv]) die(`no API key in ${apiKeyEnv}`);
   const tokenLimitParam = (flag('--token-limit-param') ?? backend?.preset.tokenLimitParam ?? 'max_tokens') as TokenLimitParam;
   // PART OF THE BINDING. Two runs of one model that differ in which token-limit field was sent are two
   // configurations, and on a backend that rejects one of them they are a working run and a failing one.
@@ -466,10 +483,10 @@ export function clientAndBinding(role: Role, modelOverride?: string): { client: 
   // was enforced or merely requested are two configurations, and their evidence is not interchangeable.
   parameters.strictSchema = strictSchema;
   return {
-    client: observed(role, new OpenAICompatibleInferenceClient({
+    client: observed(role, model, new OpenAICompatibleInferenceClient({
       modelId: model, baseUrl, structuredOutput, temperature, tokenLimitParam, strictSchema,
       ...(priceOverride ? { pricing: priceOverride } : {}),
-      apiKey: apiKeyEnv ? process.env[apiKeyEnv] : undefined,
+      apiKey: apiKeyEnv ? process.env[apiKeyEnv] : backend?.name === 'gemini' ? process.env.GEMINI_API_KEY : undefined,
       backendName: backend?.name,
     })),
     binding: { providerAdapter: 'openai-compatible', backend: backend?.name ?? baseUrl, requestedModel: model,
@@ -508,7 +525,7 @@ export const canReach = (role: Role): boolean => providerFor(role) !== 'anthropi
 export const CONTEXT_READER_DEFAULT = 'claude-haiku-5-5';
 export const contextReaderModel = (): string | null =>
   flag('--context-reader') ?? process.env.ATELIER_CONTEXT_READER
-  ?? (providerFor('discovery') === 'anthropic' ? CONTEXT_READER_DEFAULT : flag('--model') ?? process.env.ATELIER_MODEL ?? null);
+  ?? (providerFor('discovery') === 'anthropic' ? CONTEXT_READER_DEFAULT : configuredModel('discovery') ?? null);
 export const contextReaderClient = (): InferenceClient | null => {
   const m = contextReaderModel();
   return m && canReach('discovery') ? clientFor(m) : null;
@@ -539,7 +556,7 @@ export const DRIFT_READER_DEFAULT = 'claude-opus-5-5';
  * Anthropic. Sonnet 5.5 listed 0 to 7 sentences a piece, about half noise; Opus 5.5 listed 0 to 2, each worth seeing, and
  * 12 of 12 planted. Elsewhere, the context reader.
  */
-export const claimReaderModel = (): string | null => (providerFor('discovery') === 'anthropic' ? DRIFT_READER_DEFAULT : contextReaderModel());
+export const claimReaderModel = (): string | null => (process.env.ATELIER_STORY_READER ?? (providerFor('discovery') === 'anthropic' ? DRIFT_READER_DEFAULT : contextReaderModel()));
 export const claimReaderClient = (): InferenceClient | null => { const m = claimReaderModel(); return m && canReach('discovery') ? clientFor(m) : null; };
 export const driftReaderModel = (writer: string): string | null =>
   providerFor('discovery') === 'anthropic' ? (writer === DRIFT_READER_DEFAULT ? EVIDENCE_READER_DEFAULT : DRIFT_READER_DEFAULT) : contextReaderModel();

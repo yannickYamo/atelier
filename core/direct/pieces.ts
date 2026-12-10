@@ -45,11 +45,12 @@ export const titleOf = (text: string): string => (text.split('\n').find((l) => l
  * The pieces in `order`, as many as fit `budget` characters; the first always, whole, whatever its length (a piece is
  * never cut: a cut piece teaches a cut ending). Ids not in the catalogue are skipped, and none is taken twice.
  */
-export function withinBudget(pieces: readonly Piece[], order: readonly string[], budget = PIECE_BUDGET_CHARS): Piece[] {
+export function withinBudget(pieces: readonly Piece[], order: readonly string[], budget = PIECE_BUDGET_CHARS, maxPieces = Infinity): Piece[] {
   const byId = new Map(pieces.map((p) => [p.id, p]));
   const out: Piece[] = [];
   let used = 0;
   for (const id of order) {
+    if (out.length >= maxPieces) break;
     const p = byId.get(id);
     if (!p || out.includes(p)) continue;
     if (out.length && used + p.text.length > budget) continue;

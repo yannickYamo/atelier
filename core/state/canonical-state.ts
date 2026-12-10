@@ -689,7 +689,25 @@ export interface InvocationSettings {
 }
 
 /** The direct writer's account of one run (cli/direct.ts). */
+export interface InferenceTrace {
+  readonly stage: string;
+  readonly role: string;
+  readonly requestedModel: string;
+  readonly maxTokens: number;
+  readonly durationMs: number;
+  readonly status: 'ok' | 'failed';
+  readonly model?: string;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly cacheReadTokens?: number;
+  readonly cacheWriteTokens?: number;
+  readonly billingUsd?: number | null;
+  readonly error?: string;
+}
+
 export interface DirectRecord {
+  readonly inference?: readonly InferenceTrace[];
+  readonly limits?: { readonly attempts: number; readonly maxCalls: number | null; readonly capUsd: number; readonly remainingMs: number } | undefined;
   readonly version: string;
   /** the request as the person typed it */
   readonly asked: string;
@@ -719,9 +737,12 @@ export interface DirectRecord {
    * asked at the terminal, and whether the piece carries it (`present`: the style reading's quote found in the piece;
    * null where it was not read; false where none was given).
    */
-  readonly story?: { readonly asked: true; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string;
+  readonly toldWriter?: readonly string[];
+  readonly requestedLength?: { readonly asked: string; readonly min: number | null; readonly max: number | null; readonly words: number; readonly met: boolean };
+  readonly revision?: { readonly source: string; readonly sourceSentences: number; readonly verbatimSentences: number; readonly retainedOrder: boolean | null };
+  readonly story?: { readonly asked: boolean; readonly source?: 'stated'; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string;
     /** where they gave it: each sentence of the piece that says more than they gave (core/direct/strength.ts), with the words that go further */
-    readonly added?: readonly { readonly sentence: string; readonly says: string }[] };
+    readonly added?: readonly { readonly sentence: string; readonly says: string }[]; readonly strength?: 'read' | 'unavailable' | 'off' };
   /**
    * How the author writes, read on the text (core/direct/style.ts): their always-or-often habits and the steps of their
    * method no check reads, each held, not held or not read. `on` is the text read (the first draft when `steered`, the

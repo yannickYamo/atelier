@@ -9,6 +9,8 @@
 // ignores it still works, it just costs ~9x more, and a caller cannot tell. Making it explicit is how
 // the interface stays honest about what it expects.
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 export interface InferenceRequest {
   /** invariant across calls in a batch — implementations SHOULD cache this */
   readonly stableBlock: string;
@@ -92,7 +94,14 @@ export const budgetUsd = (c: InferenceCost): number => c.billingUsd ?? 0;
  * than broken and a long generation legitimately takes longer than a short one. The floor is what
  * makes a small request fail fast instead of inheriting a ceiling sized for a large one.
  */
-export const inferenceTimeoutMs = (maxTokens: number): number => Math.max(120_000, maxTokens * 60);
+export function inferenceTimeoutMs(maxTokens: number, ceiling = Infinity): number {
+  const time = Math.min(ceiling, Math.max(120_000, maxTokens * 60));
+  const run = activeRun.getStore();
+  if (!run) return time;
+  const left = run.deadline - Date.now();
+  if (left <= 0) throw new Error('inference deadline exhausted');
+  return Math.min(time, left);
+}
 
 /**
  * How many times a call is retried before the failure is reported.
@@ -272,6 +281,31 @@ export interface Budget {
   inFlightUsd?: number;
 }
 
+const activeRun = new AsyncLocalStorage<{ budget: Budget; deadline: number }>();
+
+export function withInferenceLimits<T>(budget: Budget, timeoutMs: number, run: () => T): T {
+  return activeRun.run({ budget, deadline: Date.now() + timeoutMs }, run);
+}
+
+export const hasInferenceDeadline = (): boolean => activeRun.getStore() !== undefined;
+
+export function inferenceLimits() {
+  const run = activeRun.getStore();
+  if (!run) return undefined;
+  const { budget } = run;
+  return { attempts: budget.calls ?? 0, maxCalls: budget.maxCalls ?? null, capUsd: budget.capUsd, remainingMs: Math.max(0, run.deadline - Date.now()) };
+}
+
+/** An adapter retry is a separate transport attempt against the run's allowance. */
+export function countAdapterRetry(): void {
+  const run = activeRun.getStore();
+  if (!run) return;
+  inferenceTimeoutMs(1);
+  if (run.budget.spentUsd + (run.budget.inFlightUsd ?? 0) > run.budget.capUsd)
+    throw new BudgetExceeded(run.budget.spentUsd + (run.budget.inFlightUsd ?? 0), run.budget.capUsd);
+  admit(run.budget);
+}
+
 export class CallBudgetExceeded extends Error {
   constructor(public readonly made: number, public readonly max: number) {
     super(`call budget exhausted: ${made} of ${max} inference calls. Nothing further was requested. `
@@ -408,37 +442,78 @@ export function isDroppedConnection(e: unknown): boolean {
 export const CONNECTION_RETRIES = 3;
 const retryBaseMs = (): number => { const x = Number(process.env.ATELIER_RETRY_BASE_MS); return Number.isFinite(x) && x >= 0 && process.env.ATELIER_RETRY_BASE_MS !== undefined ? x : 1000; };
 
-export async function spend<T>(budget: Budget, estimateUsd: number, fn: () => Promise<{ value: T; cost: InferenceCost; usage?: CallUsage }>, purpose: SpendPurpose = 'other'): Promise<T> {
-  const inFlight = budget.inFlightUsd ?? 0;
-  if (budget.spentUsd + inFlight + estimateUsd > budget.capUsd) throw new BudgetExceeded(budget.spentUsd + inFlight + estimateUsd, budget.capUsd);
+function retryDelay(error: unknown, attempt: number, direct: boolean): number | null {
+  const backoff = retryBaseMs() * 3 ** attempt;
+  if (isDroppedConnection(error)) return backoff;
+  if (!direct || !error || typeof error !== 'object') return null;
+  const e = error as { status?: number; headers?: Headers; retryAfter?: string | null };
+  if (e.status === undefined || ![429, 502, 503, 504].includes(e.status)) return null;
+  const after = e.retryAfter ?? e.headers?.get('retry-after');
+  if (!after) return backoff;
+  const seconds = Number(after);
+  const stated = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(after) - Date.now();
+  return Number.isFinite(stated) ? Math.max(backoff, stated) : backoff;
+}
+
+function admit(budget: Budget): void {
   const used = budget.calls ?? 0;
-  if (budget.maxCalls !== undefined && used >= budget.maxCalls) {
-    throw new CallBudgetExceeded(used, budget.maxCalls);
-  }
+  if (budget.maxCalls !== undefined && used >= budget.maxCalls) throw new CallBudgetExceeded(used, budget.maxCalls);
   budget.calls = used + 1;
-  budget.inFlightUsd = inFlight + estimateUsd;
+}
+
+interface MeteredUsage { readonly cost: InferenceCost; readonly usage?: CallUsage }
+const billingAttempt = new AsyncLocalStorage<(reading: MeteredUsage) => void>();
+
+/** Account for usage on a response the adapter cannot return as a usable answer. */
+export function recordDiscardedUsage(cost: InferenceCost, usage: CallUsage): void {
+  billingAttempt.getStore()?.({ cost, usage });
+}
+
+export async function spend<T>(budget: Budget, estimateUsd: number, fn: () => Promise<{ value: T; cost: InferenceCost; usage?: CallUsage }>, purpose: SpendPurpose = 'other'): Promise<T> {
+  const run = activeRun.getStore()?.budget;
+  const accounts = run && run !== budget ? [budget, run] : [budget];
+  for (const account of accounts) {
+    const reserved = account.spentUsd + (account.inFlightUsd ?? 0) + estimateUsd;
+    if (reserved > account.capUsd) throw new BudgetExceeded(reserved, account.capUsd);
+    if (account.maxCalls !== undefined && (account.calls ?? 0) >= account.maxCalls)
+      throw new CallBudgetExceeded(account.calls ?? 0, account.maxCalls);
+  }
+  for (const account of accounts) {
+    admit(account);
+    account.inFlightUsd = (account.inFlightUsd ?? 0) + estimateUsd;
+  }
+  const charge = ({ cost, usage }: MeteredUsage): void => {
+    const usd = budgetUsd(cost);
+    for (const account of accounts) account.spentUsd += usd;
+    processSpent += usd;
+    const line = processLedger.get(purpose) ?? { usd: 0, calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    processLedger.set(purpose, { usd: line.usd + usd, calls: line.calls + 1,
+      inputTokens: line.inputTokens + (usage ? usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens : 0),
+      outputTokens: line.outputTokens + (usage?.outputTokens ?? 0),
+      cacheReadTokens: line.cacheReadTokens + (usage?.cacheReadTokens ?? 0), cacheWriteTokens: line.cacheWriteTokens + (usage?.cacheWriteTokens ?? 0) });
+  };
   let result: { value: T; cost: InferenceCost; usage?: CallUsage };
   try {
     for (let attempt = 0; ; attempt++) {
-      try { result = await fn(); break; } catch (e) {
-        // The budget is held before each further attempt: a failed call cost nothing, but calls made beside this one may
-        // have spent what was left while it waited.
-        if (attempt >= CONNECTION_RETRIES || !isDroppedConnection(e) || budget.spentUsd + (budget.inFlightUsd ?? 0) > budget.capUsd) throw e;
-        await new Promise((ok) => { setTimeout(ok, retryBaseMs() * 3 ** attempt); });
+      try { result = await billingAttempt.run(charge, fn); break; } catch (e) {
+        const delay = retryDelay(e, attempt, run !== undefined);
+        if (attempt >= CONNECTION_RETRIES || delay === null || accounts.some((a) => a.spentUsd + (a.inFlightUsd ?? 0) > a.capUsd)) throw e;
+        const exhausted = accounts.find((a) => a.maxCalls !== undefined && (a.calls ?? 0) >= a.maxCalls);
+        if (exhausted) admit(exhausted);
+        if (delay >= inferenceTimeoutMs(1)) throw e;
+        await new Promise((ok) => { setTimeout(ok, delay); });
+        for (const account of accounts) admit(account);
       }
     }
-  } finally { budget.inFlightUsd = (budget.inFlightUsd ?? 0) - estimateUsd; }
-  const { value, cost, usage } = result;
-  budget.spentUsd += budgetUsd(cost);
-  processSpent += budgetUsd(cost);
-  const line = processLedger.get(purpose) ?? { usd: 0, calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
-  processLedger.set(purpose, { usd: line.usd + budgetUsd(cost), calls: line.calls + 1,
-    inputTokens: line.inputTokens + (usage ? usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens : 0), outputTokens: line.outputTokens + (usage?.outputTokens ?? 0),
-    cacheReadTokens: line.cacheReadTokens + (usage?.cacheReadTokens ?? 0), cacheWriteTokens: line.cacheWriteTokens + (usage?.cacheWriteTokens ?? 0) });
+  } finally {
+    for (const account of accounts) account.inFlightUsd = (account.inFlightUsd ?? 0) - estimateUsd;
+  }
+  const { value, cost } = result;
+  charge(result);
   // AFTER ONE CALL, AND NOT BEFORE. What a call costs is reported by the provider, so the first one
   // is what establishes whether a dollar cap is capable of binding this runtime at all. If it is not,
   // and no call bound was set, then continuing means running with no bound while displaying one.
-  if (cost.billingUsd === null && budget.maxCalls === undefined) {
+  if (cost.billingUsd === null && accounts.every((account) => account.maxCalls === undefined)) {
     throw new UnboundedRuntime(cost.basis, budget.capUsd);
   }
   return value;

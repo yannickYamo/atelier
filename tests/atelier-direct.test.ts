@@ -74,7 +74,9 @@ describe('what the writer and the review are sent', () => {
     const s = piecesBlock(pieces);
     expect(s).toContain('<piece n="1" request="Write \'a\' post">\n# A post\n\nThe body.\n</piece>');
     const t = taskBlock({ material: [{ name: 'notes', text: ' the notes ' }], task: ' the task ' });
-    expect(t).toBe('The material for this piece. A note marked for one use or one kind of piece is used only there.\n\n<material name="notes">\nthe notes\n</material>\n\nThe task:\n\n<task>\nthe task\n</task>');
+    expect(t).toContain('<material name="notes">\nthe notes\n</material>');
+    expect(t).toContain('The approved rules hold wherever they apply.');
+    expect(t).toContain('<task>\nthe task\n</task>');
   });
   it('the author\'s own rules only where they stated some, at most RULES_SHOWN, and the review is told to hold them', () => {
     expect(rulesBlock([])).toBe(''); expect(rulesBlock(undefined)).toBe('');
@@ -222,7 +224,7 @@ const seed = (files: Readonly<Record<string, string>>, extraEnv: Readonly<Record
 };
 interface Direct { version: string; asked: string; from: number; pieces: { id: string; title: string; kept: boolean }[]; route: { by: string; kind: string | null }; effort: string; review: { ran: boolean; why?: string }; corrections: number }
 interface Out { output: string; invocationId: string; direct?: Direct | null; eval?: unknown; certificate?: unknown }
-const jsonOf = (out: string): Out => JSON.parse(out.slice(out.indexOf('\n{') + 1)) as Out;
+const jsonOf = (out: string): Out => JSON.parse(out.slice(out.indexOf('\n{') + 1, out.lastIndexOf('\n}') + 2)) as Out;
 const FILES = { 'posts/compare-1.md': COMPARE(1), 'posts/compare-2.md': COMPARE(2), 'posts/essay.md': ESSAY, 'notes.md': 'Notes: Logseq is local-first and free; Craft is paid and syncs through its own cloud.' };
 const DRAFT = '# Logseq against Craft\n\nA first draft.';
 /** A field the request states, in its own words. */
@@ -637,6 +639,42 @@ describe('a run through the binary, written the direct way', () => {
     expect((go('--no-style') as Styled).direct.style).toBeUndefined();
   }, 180_000);
 
+  it('revises the named draft, serves grounded intent and story without questions, and gives review the word target', async () => {
+    await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] } } });
+    const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted', ATELIER_REVIEW_MODEL: 'scripted-reviewer' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    const draft = 'Local files matter. My notes need to outlive any one app.';
+    const story = 'I lost a year of notes when my app shut down.';
+    const task = `Compare Logseq and Craft for product managers in about 70 words. ${story}`;
+    writeFileSync(join(s.proj, 'draft.md'), draft);
+    const stated = (quote: string) => ({ statedIn: 'request', quote, ask: null, options: [] });
+    await setBackend({ byTool: {
+      __plain: [`${draft} ${story}`, REVIEWED],
+      emit_editor_questions: { fields: {
+        point: stated('Compare Logseq and Craft'), goal: stated('Compare Logseq and Craft'),
+        reader: stated('product managers'), record: stated(story),
+      } },
+      emit_piece_route: { asks_for: 'comparison', pieces: ['p1'], length: 'about 70 words' },
+    } });
+    const before = await mark();
+    const j = jsonOf(s.run('invoke', '--skill', 'posts', task, '--with', 'draft=draft.md', '--json', '--claims', 'pattern', ...BACKEND()).out);
+    const [writer, review] = (await plainSince(before)).map(textOf);
+    expect(writer).toContain(`<source-draft>\n${draft}\n</source-draft>`);
+    expect(writer).not.toContain(DIRECT_POINTS_NOTE);
+    expect(writer).toContain(STORY_AS_TOLD_NOTE);
+    expect(writer).toContain('between 63 and 77 words');
+    expect(review).toContain('The current draft is');
+    expect(j.direct).toMatchObject({
+      toldWriter: ['intent', 'sourceDraft', 'storyAsTold', 'requestedLength'],
+      questions: { asked: [], answered: [] },
+      revision: { source: 'draft', sourceSentences: 2 },
+      story: { source: 'stated', asked: false, answered: false },
+      inference: expect.arrayContaining([expect.objectContaining({ stage: 'emit_piece', role: 'target' }),
+        expect.objectContaining({ stage: 'emit_review', requestedModel: 'scripted-reviewer', status: 'ok' })]),
+    });
+    expect((await bodies()).slice(before).some((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toBe(true);
+  }, 180_000);
+
   it('the author\'s story is read on the piece in a call of its own: carried, it is on the record with its quote; lost, the line under the piece says so', async () => {
     await setBackend({ byTool: { emit_persona: { points: [{ ...PERSONA.points[0], quote: 'That is the whole trade' }] }, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
     const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted' });
@@ -650,7 +688,7 @@ describe('a run through the binary, written the direct way', () => {
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED, emit_style_read: { items: [{ id: 'a1', held: true, quote: 'That is the whole trade.' }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
     const m0 = await mark();
     const carried = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', '--answers', STORY, ...BACKEND()).out);
-    expect((carried.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: true, passed: false, present: true, quote: 'That is the whole trade.',
+    expect((carried.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: true, passed: false, present: true, quote: 'That is the whole trade.', strength: 'read',
       added: [{ sentence: 'I ran both for a week on the same notes.', says: 'for a week' }] });
     // the writer and the review are told the story is theirs as they told it
     const told = await plainSince(m0);
@@ -734,8 +772,9 @@ describe('a run through the binary, written the direct way', () => {
     expect(j.answers).toEqual([]);
     expect((j.direct as unknown as { questions: unknown }).questions).toEqual({ by: 'model', asked: ['point', 'record'], answered: [] });
     let plain = await plainSince(m0);
-    // nobody answered: the writer reads no suggestion, and the method whole
-    expect(textOf(plain[0])).not.toContain('What the author wants this piece to say');
+    // Nobody answered. The writer reads the grounded intent, with no suggested answer.
+    expect(textOf(plain[0])).toContain('What the author wants this piece to say');
+    expect(textOf(plain[0])).toContain('Craft is paid and syncs through its own cloud');
     expect(textOf(plain[0])).not.toContain('Local files outlive any app');
     expect(textOf(plain[0])).toContain(`<method>\n${METHOD}\n</method>`);
     expect(textOf(plain[1])).toContain('anything that goes against their method');

@@ -165,11 +165,10 @@ export const askOf = (id: string): string | null => (EDITOR_KINDS as readonly st
 /** WHAT THE AUTHOR WANTS LEADS WHAT THE WRITER READS: a piece given every point in order recited them in order. Said as
  *  what the piece says, never how it is built: "build the piece on it" cost the voice when answers were given (a blind
  *  read of 26 Nov: the unanswered piece won 5 to 2 on voice; with this wording, level at 5 to 5). */
-export const INTENT_HEAD = 'What the author wants this piece to say, in their words. These decide what the piece says, never how it is built: its shape, structure, rhythm, paragraph length, opening and close come from the author\'s pieces above, exactly as they would write it. Never turn these answers into a list, a section or a heading of their own, and never quote them. The material is what the piece may use, not a list to cover.';
+export const INTENT_HEAD = 'What the author wants this piece to say, in their words. Use these to carry the point, goal, reader and personal account into the piece. Follow the task for explicit editorial directions, keep the source draft’s structure when revising, and use the examples for voice. Weave this intent into the piece itself.';
 
 /**
- * What the writer is told: only what the person answered, in their words. Empty where nobody answered, so a run nobody
- * answers is written exactly as it would be with no question step.
+ * What the writer is told: the person’s answers and grounded statements, in their words.
  */
 export function editorNote(answers: readonly { readonly id: string; readonly answer: string }[], asked: readonly (Pick<Question, 'id' | 'about'> & { readonly ask?: string })[] = []): string {
   // each field is told by its label; an answer kept from an earlier reading's own decision (its `about`) by what it

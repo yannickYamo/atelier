@@ -28,3 +28,10 @@ What has been measured, how, and what has not. The run records are not in this r
 `npm test` runs the full suite offline (no model calls): the counted checks, the grounding of specifics, the repair rules, the record, the CLI through the built binary, and the plugins. `npm run preflight` runs typecheck, lint, tests and build.
 
 Sample data in `tests/fixtures` is synthetic.
+
+
+## Draft and brief release comparison
+
+Freeze the input and expected editorial constraints before generating anything. Compare the preceding build, the candidate build, and the same writer given the same source draft, brief, examples, and one review. To evaluate model routing, also run a matched writer-only or reader-only swap. Keep retrieval inputs, effort, output limits, and judge instructions fixed within each comparison. Preserve split votes, failed calls, and incomplete outputs in the denominator.
+
+Record thesis and argument order, required points, explicit editorial constraints, story additions and omissions, length, method, and voice as separate outcomes. Use human blind reads on held-out authors alongside order-swapped model judgments. Keep the run manifest with the commit, runtime bindings, stage usage, attempts, elapsed time, cost basis, and any unavailable evidence. Compare median and tail latency and cost per usable revision. A scripted CLI test establishes prompt and transport behavior only.

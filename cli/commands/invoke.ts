@@ -112,7 +112,8 @@ import { checkSatisfiable, describeSatisfiability, type SatisfiabilityVerdict, d
 import { resolveProvenance } from '../../core/fidelity/provenance.js';
 
 import { runOnce, draftMaxTokens } from '../../core/loop/run-once.js';
-import { runDirect, directWhyNot, directMaxTokens, askedByRun, askOut } from '../direct.js';
+import { inferenceTrace } from '../runtime.js';
+import { runDirect, directWhyNot, withDirectLimits, askedByRun, askOut } from '../direct.js';
 import { version } from '../help.js';
 import { writeAtomic } from '../../core/state/fs-atomic.js';
 import { compareBindings, describeMismatch, describeNewSurface, detectResolvedModelDrift, bindingHash } from '../../core/runtime/binding.js';
@@ -486,10 +487,7 @@ async function invokeRun(machine: 'json' | 'answer' | null): Promise<void> {
   // HOW STRICTLY THIS RUN IS HELD, read once here (cli/latitude.ts): a request that tightens the skill to strict takes the
   // compiled path, and the compiled path below reuses this reading rather than paying for it again.
   const spentAtRoute = processSpentUsd();
-  const heldFirst = std?.latitude ? await runLatitude(std, asked, contextJudgeModel()) : null;
-  // what that reading cost: counted in this run's cost on either path
-  const latitudeUsd = processSpentUsd() - spentAtRoute;
-  const directNot = directWhyNot({ voice: store.getVoice(L), std, contract: contractFile !== null, strict, held: heldFirst?.level ?? null, shortForm: transfer !== null, exemplar: store.getExemplar(L),
+  const directNot = directWhyNot({ voice: store.getVoice(L), std, contract: contractFile !== null, strict, shortForm: transfer !== null, exemplar: store.getExemplar(L),
     carried: store.getCarry(L) !== null, settings: runSettings,
     vetoEarned: std !== null && !argv.includes('--no-taste') && tastePermissions(tasteRules(std), store.readEvents(L), readerModel()).veto.size > 0 });
   // A SKILL WHOSE CHECKS AN EARLIER CHECK READER READ is said on every run, on either path, until it is built again.
@@ -499,8 +497,15 @@ async function invokeRun(machine: 'json' | 'answer' | null): Promise<void> {
   if (directNot === null && std) {
     const { client, binding } = checkedBinding(L, sv, false);
     const spentBefore = spentAtRoute;
-    const d = await runDirect({ L, sv, std, name, asked, material, client, binding, spentBefore, settings: (checks) => Object.assign(settingsFor(checks, null, 1, '', null, std, heldFirst), { maxTokens: directMaxTokens() }), say: (l) => { report.say(l); }, detail: (l) => { report.detail(l); }, started,
-      held: heldFirst?.level ?? null, interactive: (machine === null && process.stdin.isTTY && process.stdout.isTTY) || askedByRun() });
+    const ledgerBefore = processSpendByPurpose();
+    const traceFrom = inferenceTrace().length;
+    const d = await withDirectLimits(async () => {
+      const held = std.latitude ? await runLatitude(std, asked, contextJudgeModel()) : null;
+      return runDirect({ L, sv, std, name, asked, material, client, binding, spentBefore,
+        settings: (checks, maxTokens) => Object.assign(settingsFor(checks, null, 1, '', null, std, held), { maxTokens }),
+        say: (l) => { report.say(l); }, detail: (l) => { report.detail(l); }, started, held: held?.level ?? null,
+        interactive: (machine === null && process.stdin.isTTY && process.stdout.isTTY) || askedByRun() }, ledgerBefore, traceFrom);
+    });
     const spent = finish(report, { rec: d.rec, sv, name, task: d.rec.input, asked, budget: d.budget, spentBefore });
     // `answer` is the piece with the specifics left for the person to check listed under it, as on the compiled path
     const lists = d.claimAct !== 'cut' || formatOf(flag('--class') ?? store.getDocClass(L))?.claims === 'list';
@@ -525,6 +530,8 @@ async function invokeRun(machine: 'json' | 'answer' | null): Promise<void> {
     if (d.evaluation && !argv.includes('--quiet') && (argv.includes('--panel') || (!machine && process.stdout.isTTY))) console.log(`\n${renderPanel(d.evaluation, { width: process.stdout.columns || 110, color: !process.env.NO_COLOR && process.stdout.isTTY && !machine })}\n`);
     return;
   }
+  const heldFirst = std?.latitude ? await runLatitude(std, asked, contextJudgeModel()) : null;
+  const latitudeUsd = processSpentUsd() - spentAtRoute;
   if (directNot) report.detail(`Written by the compiled path: ${directNot}.`);
   // STRICT DELIVERY AND THE CLAIM CHECK. What an untraced specific meets is the skill's latitude (core/loop/claim-extract.ts,
   // `claimAction`): on a strict skill it blocks, and strict delivery refuses it; on a grounded or creative one it is

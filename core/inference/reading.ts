@@ -70,7 +70,7 @@ export async function readContext<I, T>(reading: Reading<I, T>, input: I, client
     const raw = await spend(budget, reading.estimateUsd, async () => {
       const x = await client.complete({ stableBlock: reading.system, variableBlock: '', userMessage: reading.prompt(input),
         toolName: reading.toolName, toolDescription: reading.toolDescription, schema: reading.schema, maxTokens: reading.maxTokens, temperature: 0 });
-      return { value: x.json, cost: x.cost };
+      return { value: x.json, cost: x.cost, usage: x };
     }, purpose);
     const value = reading.ground(raw, input);
     if (value === null) return { value: reading.floor(input), by: 'floor', reader: `${tag}:${model}`, why: 'the reading could not be grounded in the material' };
