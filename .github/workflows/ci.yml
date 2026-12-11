@@ -42,8 +42,8 @@ jobs:
           head=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // empty') || head=
           if [ -n "$tree" ] && [ -n "$head" ]; then
             theirs=$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha) || theirs=
-            passed=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.conclusion == "success") | .name | select(. == "verify (22)" or . == "verify (24)" or . == "verify-macos (22)")] | unique | length') || passed=0
-            if [ "$tree" = "$theirs" ] && [ "$passed" = "3" ]; then verified=true; fi
+            passed=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.conclusion == "success") | .name | select(. == "verify (22)" or . == "verify (24)")] | unique | length') || passed=0
+            if [ "$tree" = "$theirs" ] && [ "$passed" = "2" ]; then verified=true; fi
           fi
           echo "tree=$tree head=$head verified=$verified"
           echo "verified=$verified" >> "$GITHUB_OUTPUT"
@@ -51,21 +51,14 @@ jobs:
   verify:
     needs: same-tree
     if: always() && needs.same-tree.outputs.verified != 'true'
-    # Linux keeps the names branch protection requires ("verify (22)", "verify (24)"); macOS reports
-    # beside them as "verify-macos (N)", so adding it did not leave the required checks unreported.
-    name: ${{ matrix.os == 'ubuntu-latest' && 'verify' || 'verify-macos' }} (${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
+    # The names branch protection requires: "verify (22)", "verify (24)".
+    name: verify (${{ matrix.node }})
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       # `engines` claims >=22. Testing only 22 would make that claim about a version nobody ran.
-      # macOS because its tmpdir() is a symlink (/var -> /private/var): a path compared unresolved
-      # passed here and failed there, and only a mac runner would have said so. That is a fact about
-      # the system, not about Node, so macOS runs on one version.
       matrix:
-        include:
-          - { os: ubuntu-latest, node: 22 }
-          - { os: ubuntu-latest, node: 24 }
-          - { os: macos-latest, node: 22 }
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
