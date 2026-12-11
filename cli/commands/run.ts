@@ -221,7 +221,7 @@ export async function run(): Promise<void> {
     const lines = afterPieceLines(card.record, spans, result.invocationId, direct?.story, [...warning, ...length, ...method]);
     if (!direct) for (const l of lines) console.log(l);
     else if (warning.length) console.log(`${warning[0]} See details: atelier report ${result.invocationId}`);
-    else if (lines.length > 1) console.log(lines.slice(0, -1).join(' '));
+    else if (lines.length > 1) console.log(lines.join('\n'));
     if (goes === 'PERSON') console.log(`Sent to a person: atelier rate ${result.invocationId} yes|no`);
   }
   if (typed.report) console.log(`\n${result.report.join('\n')}`);

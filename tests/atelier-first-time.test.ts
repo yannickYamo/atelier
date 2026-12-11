@@ -103,11 +103,10 @@ describe('the first ten minutes', () => {
     expect(toldBodies.some((b) => b.includes(SAID))).toBe(true);
     expect(toldBodies.some((b) => b.includes('Who the author says reads them'))).toBe(false);
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED] } });
-    // under the piece: nothing was broken and no name or figure is to check, so only the way to fix it, in plain words;
-    // what could not be checked and the counts are the full account's (--report)
+    // A clean run has no generic fix instruction beneath the piece; full details remain available with --report.
     expect(ran.out).not.toMatch(/^(Ready|Needs a look|Needs a fix)\b/m);
     expect(ran.out).not.toMatch(/Not checked on this piece/);
-    expect(ran.out).toContain('Not right? atelier fix');
+    expect(ran.out).not.toContain('Not right? atelier fix');
     expect(ran.out).not.toContain('── Evaluation');
     expect(ran.out).not.toMatch(/left for you to read|possible slip|small reader/i);
 
