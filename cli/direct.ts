@@ -36,7 +36,7 @@ import { runOnce, draftMaxTokens, type Written } from '../core/loop/run-once.js'
 import { workField, workRecord } from '../core/loop/work-field.js';
 import { catalogueOf, lexicalOrder, titleOf, withinBudget, buildOf, buildGapNote, PIECE_BUDGET_CHARS, type Piece } from '../core/direct/pieces.js';
 import { PIECE_ROUTE, voiceOnly, type Route } from '../core/direct/route.js';
-import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, lengthAsk, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
+import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, lengthAsk, rulesAsk, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { sentencesOf } from '../core/observers/text.js';
 import { correctionsOf } from '../core/direct/kept.js';
 import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, ALSO_ID, NO_STORY_NOTE, STORY_AS_TOLD_NOTE, editorNote, askOf, storyMissing, storyGiven, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
@@ -802,7 +802,26 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
       const byCode = { ...checks, guardClaims: false };
       const now = await checkDraftAsync(c.name, c.std, output, byCode);
       const held = brokenOf(await checkDraftAsync(c.name, c.std, draft, byCode));
-      const broke = brokenOf(now).filter((id) => !held.includes(id));
+      let broke = brokenOf(now).filter((id) => !held.includes(id));
+      // THE REVIEWED PIECE IS CORRECTED ONCE BEFORE IT IS GIVEN UP (core/direct/prompt.ts, `rulesAsk`): the rules it
+      // broke are named to the writer with what code found; kept only where code then finds none of them broken, no
+      // other rule the draft held broken, and the stated length no further off.
+      const room = inferenceLimits();
+      if (broke.length && !argv.includes('--no-repair') && (!room || ((room.maxCalls === null || room.maxCalls - room.attempts > 2) && room.capUsd - (processSpentUsd() - c.spentBefore) >= PROSE_ESTIMATE_USD + 0.3))) {
+        try {
+          const named = broke.map((id) => { const x = now.checked.find((k) => k.requirementId === id); return { rule: x?.statement ?? id, found: x?.result.detail }; });
+          const fixed = await prose(c.client, budget, stable, variable, rulesAsk(output, named), 'low', 'emit_rules', runTokens);
+          const [was, got] = [wordsWritten(output), wordsWritten(fixed.piece)];
+          const after = brokenOf(await checkDraftAsync(c.name, c.std, fixed.piece, byCode)).filter((id) => !held.includes(id));
+          if (!after.length && got * 2 >= was && lengthDistance(got) <= lengthDistance(was)) {
+            output = fixed.piece; broke = [];
+            // the piece changed: what is listed beside it is read on the piece as it now stands
+            const report = await checkDraftAsync(c.name, c.std, output, checks);
+            seen.report = report; violated = brokenOf(report); toCheck = toCheckOf(report, checks.evidence ?? '');
+            listedHere.splice(0, listedHere.length, ...toCheck);
+          }
+        } catch { /* the first draft is taken, as before, and it is said */ }
+      }
       if (broke.length) {
         const named = broke.map((id) => now.checked.find((x) => x.requirementId === id)?.statement.replace(/\s+/g, ' ').trim().slice(0, 90) ?? id);
         reviewOff = `${REVIEW_BROKE} (${named.join('; ')})`; reviewBroke = named;

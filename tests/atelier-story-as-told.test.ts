@@ -16,10 +16,13 @@ describe('the story as told: the writer and the review', () => {
     expect(storyGiven([])).toBe(false);
   });
   it('the writer may place and tell it, and add nothing to what happened', () => {
-    expect(STORY_AS_TOLD_NOTE).toBe('The author\'s story is theirs as they told it. Choose where it goes and how it is told, but add nothing to it they did not say: no event, person, number, result, reaction, feeling or habit of theirs beyond their words.');
+    expect(STORY_AS_TOLD_NOTE).toContain('Choose where it goes and how it is told, but add nothing to it they did not say: no event, person, number, result, reaction, feeling or habit of theirs beyond their words.');
+    // and any sentence about their own past, anywhere in the piece, with somewhere else to go
+    expect(STORY_AS_TOLD_NOTE).toContain('what they or their team did, saw, heard, thought, felt, used to do or have often seen is written only where their story, their draft, their notes or the task says it.');
+    expect(STORY_AS_TOLD_NOTE).toContain('write it as the general case or as the reader\'s ("you"), never as something the author lived.');
   });
   it('the review takes out what was added to it, only on such a run', () => {
-    const clause = '(the author\'s story is theirs as they told it: take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say)';
+    const clause = 'any other sentence saying what the author or their team did, saw, heard, thought, felt, used to do or have often seen that is not given is put as the general case or as the reader\'s, or taken out)';
     expect(reviewAsk('D', { material: [], storyGiven: true })).toContain(clause);
     expect(reviewAsk('D', { material: [] })).not.toContain(clause);
   });

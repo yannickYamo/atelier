@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A reviewed piece that breaks one of your rules is corrected once on that rule and kept; the first draft is delivered only if the rule still does not hold.
+- With your story given, nothing is written as something you lived, saw, thought or used to do unless you gave it, anywhere in the piece. An example you did not give is written as the general case or the reader's.
 - Your pieces decide how a new piece is built, also when you hand over a draft: the draft decides what is argued and in what order, your pieces decide how it opens, moves and closes. Before the review, the draft's headings and short sentences are counted against your pieces, and the review is told where it has more than you do.
 - What you state in the request (your point, goal, reader, story) reaches the writer whole. It was cut at 160 characters.
 - A length is read from a brief in your material too, and it stands when your story holds another count ("a 14-page spec"). A reviewed piece outside the length gets one correction of length only; the review is no longer dropped for it.

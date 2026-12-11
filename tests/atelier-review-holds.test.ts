@@ -14,6 +14,7 @@ const DRAFT = '# The wharf, this week\n\nThe council voted to keep the wharf ope
 const BROKEN = `${DRAFT} It was close — closer than anyone said.`;
 /** a contrast the person banned, which the scripted rewriter leaves standing */
 const CONTRAST = `${DRAFT} It isn't a harbour, it's a car park.`;
+const BETTER = `${DRAFT} The count was forty.`;
 const CHECKS = { checks: [
   { id: '1', how: 'judgement', measure: null, source: null, quote: 'No AI tells', means: 'yours to judge' },
   { id: '2', how: 'measure', measure: 'PATTERN_RATE:pattern=EM_DASH,maxPer1000=0', source: null, quote: 'No em dashes', means: 'no em dash' },
@@ -61,6 +62,23 @@ describe('the self-review and the rules code holds', () => {
     expect(ran.out, ran.err).toContain('This is the first draft: the review of it was not used, because it broke a rule the draft held');
   }, 120_000);
 
+  it('a review that breaks a rule the repair does not mend is corrected once on that rule, and kept where the rule then holds', async () => {
+    const cli = session();
+    await set({ emit_step_checks: CHECKS, __plain: [DRAFT, CONTRAST] });
+    expect(cli('new', join(FX, 'voice'), '--method', join(FX, 'rules.md'), '--name', 'post-voice', '--yes', '--latitude', 'creative', ...be()).code).toBe(0);
+    // the draft, the review that breaks the ban, then the one correction, which holds it
+    await set({ __plain: [DRAFT, CONTRAST, BETTER], emit_replacements: { rewriteSpans: [] } });
+    const r = cli('invoke', '--skill', 'post-voice', 'Write a post on this week\'s news about the wharf.', '--claims', 'pattern', '--json', ...be());
+    const j = jsonOf(r.out);
+    expect(j.output, r.out + r.err).toBe(BETTER);
+    expect(j.direct?.review.ran).toBe(true);
+    expect(r.err + r.out).not.toContain('so the first draft is delivered');
+    const bodies = ((await (await fetch(`http://127.0.0.1:${port}/__log`)).json()) as { bodies: string[] }).bodies;
+    const asked = bodies.filter((b) => b.includes('Change the piece so each one holds, with the smallest change that does it.'));
+    expect(asked.length).toBeGreaterThanOrEqual(1);
+    expect(asked[asked.length - 1]).toContain('It breaks this rule of the author');
+  }, 120_000);
+
   it('a review whose broken sentence the repair mends is kept, with what it added', async () => {
     const cli = session();
     await set({ emit_step_checks: CHECKS, __plain: [DRAFT, BROKEN] });
@@ -74,7 +92,6 @@ describe('the self-review and the rules code holds', () => {
 
   it('a review that breaks nothing is taken as before', async () => {
     const cli = session();
-    const BETTER = `${DRAFT} The count was forty.`;
     await set({ emit_step_checks: CHECKS, __plain: [DRAFT, BETTER] });
     expect(cli('new', join(FX, 'voice'), '--method', join(FX, 'rules.md'), '--name', 'post-voice', '--yes', '--latitude', 'creative', ...be()).code).toBe(0);
     await set({ __plain: [DRAFT, BETTER] });
