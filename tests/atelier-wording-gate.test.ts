@@ -114,7 +114,7 @@ describe('the front door, through the binary', () => {
     const ran = c(...RUN());
     expect(ran.code).toBe(0);
     gate('run, clean', ran, DRAFT);
-    expect(ran.out.replace(DRAFT, '').trim()).toBe('Not right? atelier fix "<what was wrong>"');
+    expect(ran.out.replace(DRAFT, '').trim()).toBe('');
     await set({ emit_piece: { piece: FIXED }, __plain: [FIXED] });
     const fixed = c('fix', 'the ending is flat', '--skill', 'post-voice', '--claims', 'pattern', ...be());
     expect(fixed.code).toBe(0);

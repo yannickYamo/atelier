@@ -25,18 +25,19 @@ const requestWith = (stableBlock: string): InferenceRequest => ({
 });
 
 /** Build a client and capture the payload its next call would send. */
-const capture = async (req: Parameters<AnthropicInferenceClient['complete']>[0]): Promise<{
+const capture = async (req: Parameters<AnthropicInferenceClient['complete']>[0], model = 'claude-opus-5'): Promise<{
   system: { type: string; text: string; cache_control?: unknown }[];
+  tool_choice?: { type: string }; thinking?: unknown;
 }> => {
-  const client = new AnthropicInferenceClient('claude-opus-5', 'sk-test-not-used');
-  let sent: { system: { type: string; text: string; cache_control?: unknown }[] } | null = null;
+  const client = new AnthropicInferenceClient(model, 'sk-test-not-used');
+  let sent: { system: { type: string; text: string; cache_control?: unknown }[]; tool_choice?: { type: string }; thinking?: unknown } | null = null;
   // The SDK object the adapter holds. Replacing `messages.create` intercepts the payload without a
   // network call, which is the only way to see what would actually go out.
   (client as unknown as { client: { messages: { create: unknown } } }).client.messages.create =
     (body: typeof sent): Promise<unknown> => {
       sent = body;
       return Promise.resolve({
-        content: [{ type: 'tool_use', input: {} }], model: 'claude-opus-5', stop_reason: 'tool_use',
+        content: [{ type: 'tool_use', input: {} }], model, stop_reason: 'tool_use',
         usage: { input_tokens: 1, output_tokens: 1 },
       });
     };
@@ -46,6 +47,13 @@ const capture = async (req: Parameters<AnthropicInferenceClient['complete']>[0])
 };
 
 describe('the system block a provider is handed', () => {
+  it('uses Fable 5.2 adaptive thinking and starts with an unforced structured request', async () => {
+    const sent = await capture({ ...requestWith('STABLE'), temperature: 0 }, 'claude-fable-5-2');
+    expect(sent.tool_choice).toEqual({ type: 'auto' });
+    expect(sent).not.toHaveProperty('thinking');
+    expect(sent).not.toHaveProperty('temperature');
+  });
+
   it('omits an empty stable block rather than sending one', async () => {
     // THE BARE ARM. The API rejects cache_control on an empty text block, so sending it makes the
     // control condition unrunnable — which is what shipped.

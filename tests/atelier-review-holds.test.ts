@@ -107,7 +107,7 @@ describe('the self-review and the rules code holds', () => {
     const r = cli('run', 'Write a post on this week\'s news about the wharf.', '--skill', 'post-voice', '--claims', 'pattern', '--no-questions', ...be());
     expect(r.code, r.out + r.err).toBe(0);
     expect(r.out.startsWith('# The wharf, this week')).toBe(true);
-    expect(r.out.replace(/^[\s\S]*\n\n(?=Not right)/, '')).toBe('Not right? atelier fix "<what was wrong>"\n');
+    expect(r.out.trimEnd()).toBe(DRAFT);
     expect(r.out).not.toMatch(/Delivery:|trusted-fail/);
   }, 120_000);
 });

@@ -438,7 +438,7 @@ describe('a provider that refuses the key is said in one line, request id kept',
   }, 60_000);
 
   it('through the binary, an OpenAI-compatible backend: a refused key is one line, request id kept', async () => {
-    const out = await runAsync({}, 'discover', '--no-contrast', '--provider', 'openai-compatible', '--base-url', `http://127.0.0.1:${port}`, '--model', 'm', '--api-key-env', 'NOPE_KEY');
+    const out = await runAsync({ NOPE_KEY: 'scripted-rejected-key' }, 'discover', '--no-contrast', '--provider', 'openai-compatible', '--base-url', `http://127.0.0.1:${port}`, '--model', 'm', '--api-key-env', 'NOPE_KEY');
     expect(out).toMatch(/^EXIT:1/);
     expect(out).toMatch(/the API key was not accepted \(HTTP 401\).*request id req_oai7/);
     expect(out).not.toMatch(/Incorrect API key provided/);

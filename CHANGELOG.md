@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+- Your pieces decide how a new piece is built, also when you hand over a draft: the draft decides what is argued and in what order, your pieces decide how it opens, moves and closes. Before the review, the draft's headings and short sentences are counted against your pieces, and the review is told where it has more than you do.
+- What you state in the request (your point, goal, reader, story) reaches the writer whole. It was cut at 160 characters.
+- A length is read from a brief in your material too, and it stands when your story holds another count ("a 14-page spec"). A reviewed piece outside the length gets one correction of length only; the review is no longer dropped for it.
+- Whether a supplied text is revised, commented on or set aside for a fresh piece is read from the request. A file given as `draft=` is revised unless the request asks otherwise.
+- When the review cannot run, the run says so.
+- Give direct reviews their own completion allowance and retry a truncated review at lower effort. Story findings reach the reviewer before editing. Custom Anthropic gateways default to Opus 5, and normal output keeps the review details beside the piece in a single note.
+
+- The Anthropic writer defaults to Fable 5.2. The direct editor and routing readers remain independently selectable, including on OpenAI-compatible and Gemini backends.
+- Direct runs share a deadline, attempt limit, and allowance across writing and reading. Reports include stage models and usage, distinguish unavailable story checks, and evaluate requested word length. Revision reuses only checks made on the same text.
+
+- Pass your draft with `--with draft=<file>` and give Atelier the edit you want in the brief. Revision keeps the argument, order, and distinctive lines where they serve the brief. A brief that asks for a fresh piece uses the draft as source material.
+- The direct writer carries intent and personal stories stated in the brief, aims for the requested length, and gives its review any method steps the first revision draft missed. The run record shows which instructions reached the writer and which sentences survived verbatim.
+- For larger collections, the direct writer uses up to five whole examples, ranked for the request. Sonnet 5.5 structured reads use an unforced tool request from the first call.
+
+- Your story is told as you told it: the writer chooses where it goes and how it is told, and adds no event, person, number, reaction or habit of yours you did not say; the review takes out any it did. Where you gave your story, each sentence that still says more than you gave is listed under the piece: `Said more than you told me: "…"`.
 - How you write is read on the piece in a call per kind: your answers, your method's steps, then your habits. Read in one call, the answers and steps listed after the habits went mostly unread, so whether your story made it into the piece was never known.
 - Before a piece, Atelier asks for your story: a moment you lived that shows the point (a mistake, a number you measured, a moment you changed your mind), asked about this piece's point and never suggested. If the answer is too thin to write from, it asks one follow-up about the same moment. A fact in your notes counts as your story only where it is told in the first person, as something you or your team lived. Skip it and the piece makes its point without a story made up as yours, and one line under it says so; a story you gave that didn't make it into the piece is said the same way. The installed skill asks the same way in Claude Code.
 - What you answered tells the writer what the piece says, never how it is built: its shape, rhythm and paragraphs come from your pieces.

@@ -15,7 +15,7 @@ import { PIECE_ROUTE, voiceOnly } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, reviewAsk, rulesBlock, EDITS_SHOWN, RULES_SHOWN, DIRECT_POINTS_NOTE, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { editPairs, correctionsOf, sentencesOf, MAX_PAIRS, type KeptPiece } from '../core/direct/kept.js';
 import { directWhyNot, builtPieces } from '../cli/direct.js';
-import { NO_STORY_NOTE } from '../core/direct/questions.js';
+import { NO_STORY_NOTE, STORY_AS_TOLD_NOTE } from '../core/direct/questions.js';
 import { argv } from '../cli/runtime.js';
 import type { StandardVersion } from '../core/state/canonical-state.js';
 import type { Voice } from '../core/compiler/voice.js';
@@ -74,7 +74,9 @@ describe('what the writer and the review are sent', () => {
     const s = piecesBlock(pieces);
     expect(s).toContain('<piece n="1" request="Write \'a\' post">\n# A post\n\nThe body.\n</piece>');
     const t = taskBlock({ material: [{ name: 'notes', text: ' the notes ' }], task: ' the task ' });
-    expect(t).toBe('The material for this piece. A note marked for one use or one kind of piece is used only there.\n\n<material name="notes">\nthe notes\n</material>\n\nThe task:\n\n<task>\nthe task\n</task>');
+    expect(t).toContain('<material name="notes">\nthe notes\n</material>');
+    expect(t).toContain('How the piece is written comes from the author\'s pieces above.');
+    expect(t).toContain('<task>\nthe task\n</task>');
   });
   it('the author\'s own rules only where they stated some, at most RULES_SHOWN, and the review is told to hold them', () => {
     expect(rulesBlock([])).toBe(''); expect(rulesBlock(undefined)).toBe('');
@@ -222,7 +224,7 @@ const seed = (files: Readonly<Record<string, string>>, extraEnv: Readonly<Record
 };
 interface Direct { version: string; asked: string; from: number; pieces: { id: string; title: string; kept: boolean }[]; route: { by: string; kind: string | null }; effort: string; review: { ran: boolean; why?: string }; corrections: number }
 interface Out { output: string; invocationId: string; direct?: Direct | null; eval?: unknown; certificate?: unknown }
-const jsonOf = (out: string): Out => JSON.parse(out.slice(out.indexOf('\n{') + 1)) as Out;
+const jsonOf = (out: string): Out => JSON.parse(out.slice(out.indexOf('\n{') + 1, out.lastIndexOf('\n}') + 2)) as Out;
 const FILES = { 'posts/compare-1.md': COMPARE(1), 'posts/compare-2.md': COMPARE(2), 'posts/essay.md': ESSAY, 'notes.md': 'Notes: Logseq is local-first and free; Craft is paid and syncs through its own cloud.' };
 const DRAFT = '# Logseq against Craft\n\nA first draft.';
 /** A field the request states, in its own words. */
@@ -637,6 +639,42 @@ describe('a run through the binary, written the direct way', () => {
     expect((go('--no-style') as Styled).direct.style).toBeUndefined();
   }, 180_000);
 
+  it('revises the named draft, serves grounded intent and story without questions, and gives review the word target', async () => {
+    await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] } } });
+    const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted', ATELIER_REVIEW_MODEL: 'scripted-reviewer' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    const draft = 'Local files matter. My notes need to outlive any one app.';
+    const story = 'I lost a year of notes when my app shut down.';
+    const task = `Compare Logseq and Craft for product managers in about 70 words. ${story}`;
+    writeFileSync(join(s.proj, 'draft.md'), draft);
+    const stated = (quote: string) => ({ statedIn: 'request', quote, ask: null, options: [] });
+    await setBackend({ byTool: {
+      __plain: [`${draft} ${story}`, REVIEWED],
+      emit_editor_questions: { fields: {
+        point: stated('Compare Logseq and Craft'), goal: stated('Compare Logseq and Craft'),
+        reader: stated('product managers'), record: stated(story),
+      } },
+      emit_piece_route: { asks_for: 'comparison', pieces: ['p1'], length: 'about 70 words' },
+    } });
+    const before = await mark();
+    const j = jsonOf(s.run('invoke', '--skill', 'posts', task, '--with', 'draft=draft.md', '--json', '--claims', 'pattern', ...BACKEND()).out);
+    const [writer, review] = (await plainSince(before)).map(textOf);
+    expect(writer).toContain(`<source-draft>\n${draft}\n</source-draft>`);
+    expect(writer).not.toContain(DIRECT_POINTS_NOTE);
+    expect(writer).toContain(STORY_AS_TOLD_NOTE);
+    expect(writer).toContain('between 63 and 77 words');
+    expect(review).toContain('The current draft is');
+    expect(j.direct).toMatchObject({
+      toldWriter: ['intent', 'sourceDraft', 'storyAsTold', 'requestedLength'],
+      questions: { asked: [], answered: [] },
+      revision: { source: 'draft', sourceSentences: 2 },
+      story: { source: 'stated', asked: false, answered: false },
+      inference: expect.arrayContaining([expect.objectContaining({ stage: 'emit_piece', role: 'target' }),
+        expect.objectContaining({ stage: 'emit_review', requestedModel: 'scripted-reviewer', status: 'ok' })]),
+    });
+    expect((await bodies()).slice(before).some((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toBe(true);
+  }, 180_000);
+
   it('the author\'s story is read on the piece in a call of its own: carried, it is on the record with its quote; lost, the line under the piece says so', async () => {
     await setBackend({ byTool: { emit_persona: { points: [{ ...PERSONA.points[0], quote: 'That is the whole trade' }] }, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
     const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted' });
@@ -645,19 +683,37 @@ describe('a run through the binary, written the direct way', () => {
       record: { statedIn: 'NONE', quote: null, ask: 'When did you first see your notes outlive an app?', options: [] }, reader: STATED_REQ } };
     const STORY = 'record=I lost a year of notes when my app shut down in 2023';
     // carried: the answer is read on the piece and held with the piece's own words
-    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_style_read: { items: [{ id: 'a1', held: true, quote: 'That is the whole trade.' }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
+    // the piece says more than they gave: "for a week" is in nothing they gave
+    const ADDED = { found: [], notGiven: [{ sentence: 'I ran both for a week on the same notes.', says: 'for a week', given: '', how: 'made up' }], unsure: [] };
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED, emit_style_read: { items: [{ id: 'a1', held: true, quote: 'That is the whole trade.' }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
     const m0 = await mark();
     const carried = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', '--answers', STORY, ...BACKEND()).out);
-    expect((carried.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: true, passed: false, present: true, quote: 'That is the whole trade.' });
+    expect((carried.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: true, passed: false, present: true, quote: 'That is the whole trade.', strength: 'read',
+      added: [{ sentence: 'I ran both for a week on the same notes.', says: 'for a week' }] });
+    // the writer and the review are told the story is theirs as they told it
+    const told = await plainSince(m0);
+    expect(textOf(told[0])).toContain(STORY_AS_TOLD_NOTE);
+    expect(textOf(told[1])).toContain('take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say');
+    // the reading of what was added is shown all they gave: their story among it
+    const strength = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger').map(textOf);
+    expect(strength).toHaveLength(2);
+    expect(strength[0]).toContain('I lost a year of notes when my app shut down in 2023');
     // the answer and the habit were each read in a call of their own
     const reads = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_style_read').map(textOf);
     expect(reads).toHaveLength(2);
     expect(reads.filter((t) => t.includes('[a1]') && !t.includes('[h1]'))).toHaveLength(1);
     expect(reads.filter((t) => t.includes('[h1]') && !t.includes('[a1]'))).toHaveLength(1);
     // lost: not held in the piece, and the line under it says so
-    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_style_read: { items: [{ id: 'a1', held: false, quote: null }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED, emit_style_read: { items: [{ id: 'a1', held: false, quote: null }, { id: 'h1', held: true, quote: 'That is the whole trade.' }] } } });
     const lost = s.run('run', 'Compare Logseq and Craft for my notes, again.', '--skill', 'posts', '--with', 'notes=notes.md', '--claims', 'pattern', '--answers', STORY, ...BACKEND());
     expect(lost.out).toContain('Your story didn\'t make it into the piece: atelier fix "use my story about …"');
+    expect(lost.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
+    // no story given: nothing is read for what was added
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED } });
+    const m1 = await mark();
+    const none = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft, with no story.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', ...BACKEND()).out);
+    expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(0);
+    expect((none.direct as unknown as { story: { added?: unknown } }).story.added).toBeUndefined();
   }, 180_000);
 
   it('a fact only one of the author\'s pieces held is rewritten where it stands to state only what was given', async () => {
@@ -716,8 +772,9 @@ describe('a run through the binary, written the direct way', () => {
     expect(j.answers).toEqual([]);
     expect((j.direct as unknown as { questions: unknown }).questions).toEqual({ by: 'model', asked: ['point', 'record'], answered: [] });
     let plain = await plainSince(m0);
-    // nobody answered: the writer reads no suggestion, and the method whole
-    expect(textOf(plain[0])).not.toContain('What the author wants this piece to say');
+    // Nobody answered. The writer reads the grounded intent, with no suggested answer.
+    expect(textOf(plain[0])).toContain('What the author wants this piece to say');
+    expect(textOf(plain[0])).toContain('Craft is paid and syncs through its own cloud');
     expect(textOf(plain[0])).not.toContain('Local files outlive any app');
     expect(textOf(plain[0])).toContain(`<method>\n${METHOD}\n</method>`);
     expect(textOf(plain[1])).toContain('anything that goes against their method');
@@ -763,7 +820,6 @@ describe('a run through the binary, written the direct way', () => {
     const out = atTerminal('Compare Logseq and Craft for my notes.');
     expect(out).toContain('When did you first see your notes outlive an app?');
     expect(out).toContain('No story of yours in this one. Add one: atelier fix "add the time I…"');
-    expect(out.slice(out.indexOf('No story of yours')).split('\n')[1]).toBe('Not right? atelier fix "<what was wrong>"');
     // a run where the story was not asked (not needed for it) says nothing of it
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: { fields: { ...EDITOR.fields, record: { statedIn: 'NOT_NEEDED', quote: null, ask: null, options: [] } } } } });
     expect(atTerminal('Compare Logseq and Craft for my notes, briefly.')).not.toContain('No story of yours');

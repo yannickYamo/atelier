@@ -46,6 +46,11 @@ export interface Route {
    * (approved lines, a statement to quote, requirement text), found there by code; absent where nothing says so
    */
   readonly keepWording?: string;
+  /**
+   * what the request does with a text of the person's supplied with it: revise it, give feedback on it, or write a new
+   * piece beside it. Read, never matched on words; absent from the floor and where the reading did not say
+   */
+  readonly draftUse?: 'revise' | 'feedback' | 'fresh';
 }
 
 /** Asked only with --voice-select, in the user turn, so the reading a default run makes is the one it was. */
@@ -68,7 +73,7 @@ const MATERIAL_CHARS = 2_000;
 
 export const PIECE_ROUTE: Reading<RouteInput, Route> = {
   id: 'piece-route',
-  version: '4',
+  version: '5',
   system: `You choose which of an author's pieces a new piece should be written from.
 
 You are given a request for a new piece and a catalogue of the author's own pieces: each by its id, its title, its
@@ -80,9 +85,15 @@ when no piece is of the kind asked for, and then the nearest in form.
 
 Answer with the ids in order, most like the new piece first, and what the request asks for in a few words.
 
-If the request states a length for the new piece ("about 2,000 words", "three paragraphs", "under 300 words"), copy
-those words exactly as the length; a number that counts or names something else ("the 500 words I pasted", "chapter
-12", "top 10 tools") is no length. Give null where the request states none.
+If the request, or a brief in the material, states a length for the new piece ("about 2,000 words", "around 700
+words", "three paragraphs", "under 300 words"), copy those words exactly as the length; a number that counts or names
+something else ("the 500 words I pasted", "chapter 12", "top 10 tools") is no length. Where both state one, the
+request's. Give null where neither states one.
+
+Where the material holds a draft of the person's own, say under "draft_use" what the request does with it: "revise"
+(rewrite, edit, polish or finish that draft; also where a draft is supplied and the request just asks for the piece),
+"feedback" (notes or a critique on it, the draft left as it is) or "fresh" (a new piece, started over). Null where no
+draft came with it.
 
 If the request, the method or the material says the material's own wording is to be used as written (approved
 messaging, a statement to quote, requirement text to keep word for word), copy those words exactly under
@@ -92,7 +103,8 @@ messaging, a statement to quote, requirement text to keep word for word), copy t
     properties: {
       asks_for: { type: 'string', description: 'the kind of piece the request asks for, in a few words' },
       pieces: { type: 'array', items: { type: 'string' }, description: 'ids of the pieces to write from, most like the new piece first' },
-      length: { type: ['string', 'null'], description: 'the request\'s own words stating the length of the new piece, copied exactly; null where it states none' },
+      length: { type: ['string', 'null'], description: 'the words of the request, or of a brief in the material, stating the length of the new piece, copied exactly; null where neither states one' },
+      draft_use: { type: ['string', 'null'], enum: ['revise', 'feedback', 'fresh', null], description: 'what the request does with a draft of the person\'s in the material; null where there is none' },
       keep_wording: { type: ['string', 'null'], description: 'the words of the request, method or material saying the material\'s wording is used as written, copied exactly; null where nothing says so' },
       takes: { type: 'string', enum: ['whole', 'voice'], description: 'only when asked: what the new piece takes of the author\'s pieces' },
       takes_quote: { type: ['string', 'null'], description: 'only when asked: the request\'s words that say it takes the voice only' },
@@ -116,15 +128,18 @@ messaging, a statement to quote, requirement text to keep word for word), copy t
   // With --voice-select one piece is read too: what the request takes of it is still to say.
   decide: (x) => (x.pieces.length === 0 || (x.pieces.length === 1 && !x.select) ? { order: x.pieces.map((p) => p.id), kind: null } : null),
   ground: (raw, x) => {
-    const r = raw as { asks_for?: unknown; pieces?: unknown; length?: unknown; takes?: unknown; takes_quote?: unknown; keep_wording?: unknown } | null;
+    const r = raw as { asks_for?: unknown; pieces?: unknown; length?: unknown; takes?: unknown; takes_quote?: unknown; keep_wording?: unknown; draft_use?: unknown } | null;
     if (!r || !Array.isArray(r.pieces)) return null;
     const ids = new Set(x.pieces.map((p) => p.id));
     const order = [...new Set(r.pieces.filter((id): id is string => typeof id === 'string' && ids.has(id)))];
     if (!order.length) return null;
-    // a length is kept only as words found in the request; a quote not there is no reading of it, and the floor reads it
+    // a length is kept only as words found in the request, or in the material (a brief that says "around 700 words":
+    // read from the request alone, it was dropped and the piece written to no length); a quote in neither is no reading
+    // of it, and the floor reads the request
     const said = typeof r.length === 'string' ? r.length.trim() : null;
     const flat = (t: string): string => t.toLowerCase().replace(/\s+/g, ' ');
-    const length = r.length === null ? null : said && flat(x.request).includes(flat(said)) ? said : undefined;
+    const length = r.length === null ? null : said && (flat(x.request).includes(flat(said)) || flat(x.material).includes(flat(said))) ? said : undefined;
+    const draftUse = r.draft_use === 'revise' || r.draft_use === 'feedback' || r.draft_use === 'fresh' ? r.draft_use : undefined;
     // voice only on the request's own words, found there; anything else is the whole
     const quote = typeof r.takes_quote === 'string' ? r.takes_quote.trim() : '';
     const voice = r.takes === 'voice' && quote.length >= 4 && flat(x.request).includes(flat(quote));
@@ -133,7 +148,7 @@ messaging, a statement to quote, requirement text to keep word for word), copy t
     const keep = typeof r.keep_wording === 'string' ? r.keep_wording.trim() : '';
     // three words at least: a stray fragment ("note") is found anywhere and would turn the check of copying off
     const kept = keep.split(/\s+/).length >= 3 && [x.request, x.method ?? '', x.material].some((t) => flat(t).includes(flat(keep)));
-    return { order, kind: typeof r.asks_for === 'string' && r.asks_for.trim() ? r.asks_for.trim().slice(0, 120) : null, ...(length === undefined ? {} : { length }), ...takes, ...(kept ? { keepWording: keep.slice(0, 200) } : {}) };
+    return { order, kind: typeof r.asks_for === 'string' && r.asks_for.trim() ? r.asks_for.trim().slice(0, 120) : null, ...(length === undefined ? {} : { length }), ...takes, ...(kept ? { keepWording: keep.slice(0, 200) } : {}), ...(draftUse ? { draftUse } : {}) };
   },
   floor: (x) => ({ order: lexicalOrder(x.pieces, `${x.request}\n${x.material.slice(0, MATERIAL_CHARS)}`), kind: null }),
 };

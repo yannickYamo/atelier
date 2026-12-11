@@ -419,6 +419,8 @@ atelier keep --skill posts published.md                   # keep the piece you p
 
 ### How a run is written
 
+A direct run uses one allowance across its model calls. Set `--cap` for estimated spend, `--max-calls` for transport attempts, or `--timeout-ms` for the inference deadline. The defaults are $3, 18 attempts, and six minutes. Known billed usage is recorded even if a response could not be used.
+
 A skill built from your pieces writes from your pieces. The writer is shown your pieces of the kind asked for, whole,
 then the material and the task, and it writes the piece. Then it reads its draft as you would, and fixes only what you would not write and any figure, name or story not in what you gave; the rest stays as it was. Which pieces it is shown
 is a small reading of the request against a list of them by title, opening and the request each answered, so a comparison
@@ -447,7 +449,10 @@ say what you lived. A line of your notes counts as your story only where it tell
 from gets one follow-up about the same moment (the same question, not a fourth); what you add is kept with your first
 answer. Skip it, and the piece makes its point from what you
 gave, with nothing written as something you lived that you did not say; one line under the piece says your story is
-not in it. A story you gave that the piece does not carry is said the same way.
+not in it. A story you gave that the piece does not carry is said the same way. A story you give is told as you told
+it: the writer chooses where it goes and how it is told, and adds nothing to what happened; each sentence that still
+says more than you gave is listed under the piece (`Said more than you told me: "…"`), read by Opus where you use
+Anthropic.
 
 Under the piece, each of your rules is said under what was found: held, not held, found by a check not yet qualified on
 your examples (it blocks nothing), and the steps no check reads, which are yours to judge (read below when how you write is read).

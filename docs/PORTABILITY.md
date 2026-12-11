@@ -1,5 +1,16 @@
 # The model is replaceable
 
+## Choosing models for writing and reading
+
+Atelier keeps the approved rules and source material portable. Claude Code, Codex, and other agents that load an exported skill use their host’s model. Use the Atelier CLI or MCP to run Atelier’s own model calls from those agents.
+
+The public Anthropic API defaults to `claude-fable-5-2` for writing. A custom Anthropic endpoint defaults to `claude-opus-5`; an explicit target model takes precedence. The direct editor uses Sonnet 5.5 for questions and Haiku 5.5 for routing and style reads. You can select the writer with `--target-model`, the editor with `--evidence-reader`, and routing and style with `--context-reader`. Set `ATELIER_REVIEW_MODEL` or `ATELIER_STORY_READER` to choose a different reviewer on the corresponding configured backend. Explicit choices apply without switching vendors on failure.
+
+For OpenAI, Gemini, or a local server, configure the OpenAI-compatible backend and name the models it serves. For example, use `--provider openai-compatible --backend gemini --api-key-env GEMINI_API_KEY --discovery-model <reader> --target-model <writer>` with models enabled on your account. Use `--backend openai`, `--backend ollama`, or your own `--base-url` for the other backends. Check the backend and requested model before relying on it.
+
+Direct runs share a dollar allowance, transport-attempt allowance, and inference deadline. Use `--cap`, `--max-calls`, and `--timeout-ms` to set them. Costs depend on reported usage and configured rates. Local and unpriced providers still have time and attempt limits.
+
+
 Discovery and execution are different jobs. You can learn a standard with one model and run it with
 another.
 

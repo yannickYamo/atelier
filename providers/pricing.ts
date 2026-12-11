@@ -53,6 +53,7 @@ export interface TokenUsage {
 export const PRICES_CHECKED_ON = '2026-10-19';
 
 export const ANTHROPIC_PRICING: Readonly<Record<string, Pricing>> = {
+  'claude-fable-5-2': { inputPerM: 8, outputPerM: 40, cacheWriteMultiplier: 1.25, cacheReadMultiplier: 0.025 },
   'claude-fable-5': { inputPerM: 10, outputPerM: 50, cacheWriteMultiplier: 1.25, cacheReadMultiplier: 0.1 },
   'claude-opus-5': { inputPerM: 5, outputPerM: 25, cacheWriteMultiplier: 1.25, cacheReadMultiplier: 0.1 },
   'claude-opus-4-7': { inputPerM: 5, outputPerM: 25, cacheWriteMultiplier: 1.25, cacheReadMultiplier: 0.1 },

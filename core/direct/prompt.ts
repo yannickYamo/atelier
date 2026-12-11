@@ -25,10 +25,13 @@ export interface DirectInput {
 }
 
 /** The pieces, whole, as the writer and the review read them. */
-export function piecesBlock(pieces: readonly Piece[]): string {
+export function piecesBlock(pieces: readonly Piece[], ranked = false): string {
+  // THE PIECES DECIDE HOW THE NEW PIECE IS BUILT. Told they were "for voice", with the task and a draft given the
+  // structure, the writer's own habits came back (more headings, more short sentences than the author's) and the voice
+  // lead over pasting the pieces was lost (a study of 11 Dec; with these words back, the pieces anchored 20 runs of 21).
   return `You are writing a new piece in the voice of the author of the pieces below. They are written the way the new piece should be written: how they open, how they argue and move, how they close, their words and their pace.
 
-${pieces.map((p, i) => `<piece n="${i + 1}"${p.request ? ` request="${p.request.replace(/"/g, "'").replace(/\s+/g, ' ').slice(0, 400)}"` : ''}>\n${p.text}\n</piece>`).join('\n\n')}`;
+${ranked ? "The pieces are in order of fit: the first are the nearest to this kind of piece and its reader. Where they differ in how they are built, follow the first.\n\n" : ""}${pieces.map((p, i) => `<piece n="${i + 1}"${p.request ? ` request="${p.request.replace(/"/g, "'").replace(/\s+/g, ' ').slice(0, 400)}"` : ''}>\n${p.text}\n</piece>`).join('\n\n')}`;
 }
 
 /** The most of the author's own rules the writer is shown. */
@@ -54,7 +57,7 @@ export function methodBlock(method: string | undefined): string {
 
 /** What the author wants from the piece (their answers, first), the material, the method, the author's rules (one the
  *  method says is not repeated), what else was settled, the task. */
-export function taskBlock(x: Pick<DirectInput, 'material' | 'task' | 'rules' | 'method' | 'settled'> & { readonly points?: boolean | 'quotes'; readonly intent?: string }): string {
+export function taskBlock(x: Pick<DirectInput, 'material' | 'task' | 'rules' | 'method' | 'settled'> & { readonly points?: boolean | 'quotes'; readonly intent?: string; readonly draft?: string }): string {
   const material = x.material.length
     ? `The material for this piece. A note marked for one use or one kind of piece is used only there.\n\n${x.material.map((m) => `<material name="${m.name}">\n${m.text.trim()}\n</material>`).join('\n\n')}\n\n${x.points ? `${x.points === 'quotes' ? DIRECT_POINTS_QUOTES_NOTE : DIRECT_POINTS_NOTE}\n\n` : ''}`
     : '';
@@ -63,7 +66,10 @@ export function taskBlock(x: Pick<DirectInput, 'material' | 'task' | 'rules' | '
   const rules = (x.rules ?? []).filter((r) => !inMethod.includes(flat(r)) || !inMethod);
   const settled = x.settled?.trim() ? `${x.settled.trim()}\n\n` : '';
   const intent = x.intent?.trim() ? `${x.intent.trim()}\n\n` : '';
-  return `${intent}${material}${methodBlock(x.method)}${rulesBlock(rules)}${settled}The task:\n\n<task>\n${x.task.trim()}\n</task>`;
+  // the draft decides what is argued and in what order; the pieces decide how each part is written
+  const draft = x.draft?.trim() ? `Revise the author's draft below. It decides what the piece argues and in what order: preserve its thesis, the order of its argument, its factual claims and its distinctive lines wherever they serve the brief. The author's pieces above decide how it is written: how it opens and closes, its paragraphs and sentences, whether it carries headings at all, its words and its pace. A rough draft's headings, fragments and phrasing are not the author's finished voice. Change the order or replace an argument only when the task expressly calls for it.\n\n<source-draft>\n${x.draft.trim()}\n</source-draft>\n\n` : '';
+  const precedence = 'The task sets the audience, the goal and its explicit constraints. The author\'s rules hold wherever they apply. The method settles the editorial decisions the task leaves open. How the piece is written comes from the author\'s pieces above. A request to persuade the reader to act does not require the piece to end by asking them to act.';
+  return `${intent}${draft}${material}${methodBlock(x.method)}${rulesBlock(rules)}${precedence}\n\n${settled}The task:\n\n<task>\n${x.task.trim()}\n</task>`;
 }
 
 export const ANSWERS_HEAD = 'WHAT THE AUTHOR ANSWERED BEFORE THIS PIECE WAS WRITTEN, in their own words:';
@@ -76,6 +82,23 @@ export const DIRECT_POINTS_QUOTES_NOTE = 'The material above is facts and points
 /** With --voice-select, where the request takes the author's voice only (core/direct/route.ts): told to the writer. */
 export const VOICE_ONLY_NOTE = 'The person brings their own content and its shape. Write it in the author\'s voice, as their pieces sound: their register, their phrasing, their pace, how they open and close. Keep the order, the sections and the argument of the person\'s material; do not take the structure, the sections, the examples or the argument of the author\'s pieces, and do not let the piece read as a version of any of them.';
 
+/**
+ * ONE CORRECTION OF LENGTH, AND NOTHING ELSE: asked only where the reviewed piece is outside the length the person
+ * stated. A review that came back further from the length used to be thrown away whole, and the first draft shipped
+ * unreviewed: the review is the step that fixes what the author would not write.
+ */
+export function lengthAsk(piece: string, words: number, instruction: string): string {
+  return `Here is the piece:
+
+<draft>
+${piece.trim()}
+</draft>
+
+It is ${words} words. ${instruction} Cut repetition, or expand points that what was given already supports, until it fits. Change nothing else: its voice, its order, its facts and the author's own account stay as they are.
+
+Return only the full piece, in Markdown, starting with its title if it has one.`;
+}
+
 /** The user turn that asks for the first draft. */
 export const DRAFT_ASK = 'Write the piece now. Return only the piece, in Markdown, starting with its title if it has one.';
 
@@ -84,8 +107,8 @@ export const EDITS_SHOWN = 8;
 
 /** The review of `draft`, THE SMALLEST REVISION: fix only what the author would not write (a review asked to check and
  *  revise rewrote 77% of lines and added polish, maxims and sections). No list of banned moves. */
-export function reviewAsk(draft: string, x: Pick<DirectInput, 'material' | 'edits' | 'rules' | 'method'> & { readonly style?: string; readonly answered?: boolean; readonly noStory?: boolean }): string {
-  const from = [x.material.length ? 'the material' : '', x.answered ? 'the author\'s answers' : '', 'the task'].filter(Boolean);
+export function reviewAsk(draft: string, x: Pick<DirectInput, 'material' | 'edits' | 'rules' | 'method'> & { readonly style?: string; readonly answered?: boolean; readonly noStory?: boolean; readonly storyGiven?: boolean; readonly revision?: boolean; readonly length?: string }): string {
+  const from = [x.revision ? 'the source draft' : '', x.material.length ? 'the material' : '', x.answered ? 'the author\'s answers' : '', 'the task'].filter(Boolean);
   const sources = from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from[from.length - 1]}` : from[0];
   const edits = (x.edits ?? []).slice(0, EDITS_SHOWN);
   const corrections = edits.length
@@ -97,7 +120,7 @@ export function reviewAsk(draft: string, x: Pick<DirectInput, 'material' | 'edit
 ${draft.trim()}
 </draft>
 
-Read it as the author of the pieces above would. Fix anything they would not write${x.method?.trim() ? ', anything that goes against their method' : ''}${rulesBlock(x.rules) ? ', anything that breaks one of the author\'s rules (each one must hold)' : ''}, any figure, name or story that does not come from ${sources}${x.noStory ? ' (the author gave no story of their own: take out anything told as something they or their team lived, did, saw, measured or said that is not given)' : ''}, and any claim made stronger than ${from.length > 1 ? 'these support' : 'it supports'}. Change only what needs changing; leave the rest of the draft as it is.${corrections}${x.style?.trim() ? `\n\n${x.style.trim()}` : ''}
+Read it as the author of the pieces above would. Fix anything they would not write${x.method?.trim() ? ', anything that goes against their method' : ''}${rulesBlock(x.rules) ? ', anything that breaks one of the author\'s rules (each one must hold)' : ''}, any figure, name or story that does not come from ${sources}${x.noStory ? ' (the author gave no story of their own: take out anything told as something they or their team lived, did, saw, measured or said that is not given)' : ''}${x.storyGiven ? ' (the author\'s story is theirs as they told it: take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say)' : ''}, and any claim made stronger than ${from.length > 1 ? 'these support' : 'it supports'}. Change only what needs changing; leave the rest of the draft as it is.${x.revision ? ' Preserve the source draft’s argument, sequence and personal facts. Keep distinctive wording where it suits the voice. Adjust phrasing, including unnecessary first person, while keeping who actually did what clear.' : ''}${x.length ? ` ${x.length} Cut repetition or expand supported points as needed. Preserve the required points and the facts of the author’s story.` : ''}${corrections}${x.style?.trim() ? `\n\n${x.style.trim()}` : ''}
 
 Return only the full revised piece, in Markdown, starting with its title if it has one.`;
 }

@@ -727,5 +727,7 @@ describe('a model that refuses forced tool choice is asked in words, and a model
   it('a model that accepts forced choice keeps it: the measured instruments do not change', async () => {
     await ask('claude-haiku-4-5');
     expect(seen.filter((x) => x.model === 'claude-haiku-4-5').map((x) => x.choice)).toEqual(['tool']);
+    await ask('claude-opus-5-5');
+    expect(seen.filter((x) => x.model === 'claude-opus-5-5').map((x) => x.choice)).toEqual(['auto']);
   });
 });

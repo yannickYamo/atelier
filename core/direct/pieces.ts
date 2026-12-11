@@ -9,6 +9,8 @@
 // words the request shares most, weighed by how rare each word is across the pieces. A floor, said as one, never the
 // decision where a reading could be made.
 
+import { headingBlocks, proseWordsOf, proseSentencesOf } from '../observers/text.js';
+
 /** One piece the writer may be shown. */
 export interface Piece {
   /** `p1`, `p2`, … in catalogue order: what a reading answers with */
@@ -45,11 +47,12 @@ export const titleOf = (text: string): string => (text.split('\n').find((l) => l
  * The pieces in `order`, as many as fit `budget` characters; the first always, whole, whatever its length (a piece is
  * never cut: a cut piece teaches a cut ending). Ids not in the catalogue are skipped, and none is taken twice.
  */
-export function withinBudget(pieces: readonly Piece[], order: readonly string[], budget = PIECE_BUDGET_CHARS): Piece[] {
+export function withinBudget(pieces: readonly Piece[], order: readonly string[], budget = PIECE_BUDGET_CHARS, maxPieces = Infinity): Piece[] {
   const byId = new Map(pieces.map((p) => [p.id, p]));
   const out: Piece[] = [];
   let used = 0;
   for (const id of order) {
+    if (out.length >= maxPieces) break;
     const p = byId.get(id);
     if (!p || out.includes(p)) continue;
     if (out.length && used + p.text.length > budget) continue;
@@ -78,4 +81,44 @@ export function lexicalOrder(pieces: readonly Piece[], request: string): string[
     return x;
   };
   return pieces.map((p, i) => ({ id: p.id, s: score(i), i })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.id);
+}
+
+/**
+ * HOW A TEXT IS BUILT, IN TWO COUNTS a writer's own habits move first: headings for every 1,000 words, and the share of
+ * its sentences of six words or fewer. Counted on the author's pieces and on the draft alike, never against a number of
+ * ours: the author's own rate is the only bar (a study of 11 Dec: pieces carried 2.5 more headings per 1,000 words and
+ * 6 points more short sentences than their authors', and the readers named exactly that).
+ */
+export interface Build { readonly words: number; readonly headings: number; readonly sentences: number; readonly short: number }
+export const SHORT_SENTENCE_WORDS = 6;
+export function buildOf(texts: readonly string[]): Build {
+  let words = 0; let headings = 0; let sentences = 0; let short = 0;
+  for (const raw of texts) {
+    // a piece's title is its first heading: no heading of the piece's body
+    const text = raw.trim();
+    const titled = /^(?:#\s|[^\n]+\n(?:=+|-+)\s*(?:\n|$))/.test(text);
+    headings += Math.max(0, headingBlocks(text).length - (titled ? 1 : 0));
+    words += proseWordsOf(text);
+    for (const s of proseSentencesOf(text)) { sentences += 1; if (s.words <= SHORT_SENTENCE_WORDS) short += 1; }
+  }
+  return { words, headings, sentences, short };
+}
+
+/** Where the draft is built unlike the author's pieces, in the two counts, said to the review as counts of both; '' where it is not. */
+export function buildGapNote(draft: Build, theirs: Build): string {
+  if (theirs.words < 200 || draft.words < 100 || theirs.sentences < 10 || draft.sentences < 5) return '';
+  const out: string[] = [];
+  // headings: what the author's rate gives a piece of this length, and one heading of margin
+  const expected = (theirs.headings / theirs.words) * draft.words;
+  if (draft.headings > Math.ceil(expected) + (theirs.headings === 0 ? 0 : 1)) {
+    out.push(theirs.headings === 0
+      ? `The draft carries ${draft.headings} heading${draft.headings === 1 ? '' : 's'} under its title; the author's pieces above carry none. Take them out and let the paragraphs carry the turns, as theirs do.`
+      : `The draft carries ${draft.headings} headings under its title; at the rate of the author's pieces above, a piece of this length carries about ${Math.round(expected)}. Keep only the headings they would.`);
+  }
+  // short sentences: beyond the author's own share by four points, and by two sentences at least
+  const [mine, own] = [draft.short / draft.sentences, theirs.short / theirs.sentences];
+  if (mine > own + 0.04 && draft.short - own * draft.sentences >= 2) {
+    out.push(`${draft.short} of the draft's ${draft.sentences} sentences are ${SHORT_SENTENCE_WORDS} words or fewer (${Math.round(mine * 100)}%); in the author's pieces above it is ${Math.round(own * 100)}%. Where a short sentence is there for punch and the author would have written it into the sentence beside it, do that.`);
+  }
+  return out.length ? `How the draft is built, counted against the author's pieces:\n${out.map((l) => `- ${l}`).join('\n')}` : '';
 }

@@ -8,7 +8,7 @@ import { statedLength, againstStated } from '../core/intake/length.js';
 import { deriveContrastRules } from '../core/observers/contrast.js';
 import { overlapIndex, standardWordingOf } from '../core/observers/overlap.js';
 import { nextDistinctModel } from '../cli/commands/discover.js';
-import { spend, isDroppedConnection, CONNECTION_RETRIES, type Budget } from '../core/inference/client.js';
+import { spend, withInferenceLimits, isDroppedConnection, CONNECTION_RETRIES, type Budget } from '../core/inference/client.js';
 import { measure } from '../core/observers/registry.js';
 
 describe('a length the request states in numbers is read off the request', () => {
@@ -116,15 +116,33 @@ describe('a dropped connection is tried again at the one place every call passes
     expect(isDroppedConnection(new Error('Request timed out.'))).toBe(false);
     expect(isDroppedConnection(new Error('could not reach x: it timed out'))).toBe(false);
   });
-  it('the call that comes back on a later attempt is counted once, at what it cost', async () => {
+  it('every attempt counts against the limit and the successful response settles its usage', async () => {
     process.env.ATELIER_RETRY_BASE_MS = '0';
     const budget: Budget = { spentUsd: 0, capUsd: 1 }; let n = 0;
     const value = await spend(budget, 0.1, () => (++n < 3 ? Promise.reject(new Error('Connection error.')) : Promise.resolve({ value: 'ok', cost })));
     expect(value).toBe('ok');
     expect(n).toBe(3);
     expect(budget.spentUsd).toBeCloseTo(0.01);
-    expect(budget.calls).toBe(1);
+    expect(budget.calls).toBe(3);
     expect(budget.inFlightUsd).toBeCloseTo(0);
+  });
+  it('a one-call allowance refuses a retry before sending it', async () => {
+    const budget: Budget = { spentUsd: 0, capUsd: 1, maxCalls: 1 };
+    let attempts = 0;
+    await expect(spend(budget, 0.1, () => {
+      attempts += 1;
+      return Promise.reject(new Error('Connection error.'));
+    })).rejects.toThrow('call budget exhausted');
+    expect(attempts).toBe(1);
+  });
+  it('independent stage budgets still share the direct run attempt limit', async () => {
+    const limit: Budget = { spentUsd: 0, capUsd: 1, maxCalls: 1 };
+    const next = () => spend({ spentUsd: 0, capUsd: 1 }, 0.1, () => Promise.resolve({ value: 'ok', cost }));
+    await withInferenceLimits(limit, 60_000, async () => {
+      expect(await next()).toBe('ok');
+      await expect(next()).rejects.toThrow('call budget exhausted');
+    });
+    expect(limit.spentUsd).toBeCloseTo(0.01);
   });
   it('it gives up after its attempts, and an error that is an answer is never tried again', async () => {
     process.env.ATELIER_RETRY_BASE_MS = '0';
