@@ -99,6 +99,30 @@ describe('the self-review and the rules code holds', () => {
     expect(j.direct?.review).toEqual({ ran: true });
     expect(j.output).toContain('The count was forty.');
   }, 120_000);
+  // THE RULES CODE COUNTS ARE READ ON THE DRAFT FIRST, AND SAID TO THE REVIEW (core/direct/prompt.ts, `countedNote`)
+  it('the review is told which counted rules the draft holds, and which it breaks with what was found; the record keeps the counts', async () => {
+    const cli = session();
+    await set({ emit_step_checks: CHECKS, __plain: [DRAFT, BETTER] });
+    expect(cli('new', join(FX, 'voice'), '--method', join(FX, 'rules.md'), '--name', 'post-voice', '--yes', '--latitude', 'creative', ...be()).code).toBe(0);
+    const reviews = async (): Promise<string[]> => ((await (await fetch(`http://127.0.0.1:${port}/__log`)).json()) as { bodies: string[] }).bodies.filter((b) => b.includes('Here is your draft:'));
+    // a draft that holds them: named as held, none as broken
+    await set({ __plain: [DRAFT, BETTER] });
+    const held = jsonOf(cli('invoke', '--skill', 'post-voice', 'Write a post on this week\'s news about the wharf.', '--claims', 'pattern', '--json', ...be()).out);
+    const first = (await reviews()).pop() ?? '';
+    expect(first).toContain('of the author\'s, by count. The revised piece must still hold');
+    expect(first).not.toContain('The draft breaks');
+    const told = (held.direct as unknown as { build?: { counted?: { broken: number; held: number } } }).build?.counted;
+    expect(told?.broken).toBe(0);
+    expect(told?.held).toBeGreaterThanOrEqual(1);
+    // a draft that breaks the ban: named as broken, with what code found, before the review
+    await set({ __plain: [CONTRAST, BETTER] });
+    const fixed = jsonOf(cli('invoke', '--skill', 'post-voice', 'Write a post on this week\'s news about the wharf.', '--claims', 'pattern', '--json', ...be()).out);
+    const second = (await reviews()).pop() ?? '';
+    expect(second).toContain('The draft breaks this rule of the author\'s, by count. Make it hold:');
+    expect(second).toContain('(found: ');
+    expect(fixed.output).toBe(BETTER);
+    expect((fixed.direct as unknown as { build?: { counted?: { broken: number } } }).build?.counted?.broken).toBe(1);
+  }, 120_000);
   // THREE OUTCOMES, IN THE PERSON'S WORDS (cli/commands/run.ts): the piece is always handed over; the table's own words
   // (Delivery, trusted-fail) stay behind --report.
   it('a piece that breaks a required rule is handed over with the rule in the person\'s words, no verdict word and no table words', async () => {

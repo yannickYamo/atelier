@@ -16,7 +16,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ONE RUN PER TREE. A pull request's run reads the tree its merge makes; merged by squash from a branch that already
+  # held main, the commit on main is that same tree, and running every job on it again reads nothing new. So a push to
+  # main first asks whether its tree is the tree of the merged pull request's head and whether every job passed there.
+  # Only then are the jobs skipped. Anything else (a direct push, a branch behind main, a job that did not pass, a
+  # question GitHub did not answer) runs them all, as before.
+  same-tree:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      verified: ${{ steps.find.outputs.verified }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          verified=false
+          tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha) || tree=
+          head=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // empty') || head=
+          if [ -n "$tree" ] && [ -n "$head" ]; then
+            theirs=$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha) || theirs=
+            passed=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.conclusion == "success") | .name | select(. == "verify (22)" or . == "verify (24)" or . == "verify-macos (22)")] | unique | length') || passed=0
+            if [ "$tree" = "$theirs" ] && [ "$passed" = "3" ]; then verified=true; fi
+          fi
+          echo "tree=$tree head=$head verified=$verified"
+          echo "verified=$verified" >> "$GITHUB_OUTPUT"
+
   verify:
+    needs: same-tree
+    if: always() && needs.same-tree.outputs.verified != 'true'
     # Linux keeps the names branch protection requires ("verify (22)", "verify (24)"); macOS reports
     # beside them as "verify-macos (N)", so adding it did not leave the required checks unreported.
     name: ${{ matrix.os == 'ubuntu-latest' && 'verify' || 'verify-macos' }} (${{ matrix.node }})
@@ -25,10 +59,13 @@ jobs:
       fail-fast: false
       # `engines` claims >=22. Testing only 22 would make that claim about a version nobody ran.
       # macOS because its tmpdir() is a symlink (/var -> /private/var): a path compared unresolved
-      # passed here and failed there, and only a mac runner would have said so.
+      # passed here and failed there, and only a mac runner would have said so. That is a fact about
+      # the system, not about Node, so macOS runs on one version.
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        node: [22, 24]
+        include:
+          - { os: ubuntu-latest, node: 22 }
+          - { os: ubuntu-latest, node: 24 }
+          - { os: macos-latest, node: 22 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

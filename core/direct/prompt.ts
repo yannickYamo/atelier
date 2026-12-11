@@ -120,6 +120,20 @@ Change the piece so each one holds, with the smallest change that does it. Chang
 Return only the full piece, in Markdown, starting with its title if it has one.`;
 }
 
+/**
+ * WHAT CODE COUNTED ON THE DRAFT, SAID TO THE ONE REVIEW. The rules code counts were read after the review, so a rule the
+ * draft broke, or one the review broke, cost a further call to mend (`rulesAsk`), or the review itself. They are counted
+ * on the draft first, at no call: the review is told which it breaks, with what was found, and which it holds and must
+ * still hold. The later correction stays, for the piece that breaks one all the same.
+ */
+export function countedNote(broken: readonly { readonly rule: string; readonly found?: string }[], held: readonly string[]): string {
+  const line = (t: string): string => t.replace(/\s+/g, ' ').trim().slice(0, 200);
+  const parts: string[] = [];
+  if (broken.length) parts.push(`The draft breaks ${broken.length === 1 ? 'this rule' : 'these rules'} of the author's, by count. Make ${broken.length === 1 ? 'it' : 'each'} hold:\n${broken.map((b) => `- ${line(b.rule)}${b.found?.trim() ? ` (found: ${line(b.found)})` : ''}`).join('\n')}`);
+  if (held.length) parts.push(`The draft holds ${held.length === 1 ? 'this rule' : 'these rules'} of the author's, by count. The revised piece must still hold ${held.length === 1 ? 'it' : 'each'}:\n${held.map((h) => `- ${line(h)}`).join('\n')}`);
+  return parts.join('\n\n');
+}
+
 /** The user turn that asks for the first draft. */
 export const DRAFT_ASK = 'Write the piece now. Return only the piece, in Markdown, starting with its title if it has one.';
 

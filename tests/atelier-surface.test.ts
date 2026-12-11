@@ -61,9 +61,10 @@ export function readings(): string[] {
 // 10 Dec 2026: provider-aware routing, attempt accounting, deadlines, and stage telemetry.
 // 11 Dec 2026 (owner's go, built as theirs): +109 lines and +23 on verify's side, no new reading: the pieces decide how the piece is built, the draft's build is counted against theirs, the person's words reach the writer whole, the stated length is read from the brief and corrected once.
 // 11 Dec 2026 (owner's go, same day): a reviewed piece that breaks a rule is corrected once on that rule before the first draft is taken; the author's past is written only where they gave it.
+// 11 Dec 2026 (owner's "execute" on the checks plan): +26 lines and +16 on verify's side, no new reading: the rules code counts are read on the draft and said to the review.
 const HELD = {
-  'cli/direct.ts': { files: 146, lines: 35091 },
-  'cli/commands/verify.ts': { files: 123, lines: 30738 },
+  'cli/direct.ts': { files: 146, lines: 35117 },
+  'cli/commands/verify.ts': { files: 123, lines: 30754 },
 } as const;
 const READINGS_HELD = 41;
 
