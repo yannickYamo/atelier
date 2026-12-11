@@ -75,7 +75,7 @@ describe('what the writer and the review are sent', () => {
     expect(s).toContain('<piece n="1" request="Write \'a\' post">\n# A post\n\nThe body.\n</piece>');
     const t = taskBlock({ material: [{ name: 'notes', text: ' the notes ' }], task: ' the task ' });
     expect(t).toContain('<material name="notes">\nthe notes\n</material>');
-    expect(t).toContain('The approved rules hold wherever they apply.');
+    expect(t).toContain('How the piece is written comes from the author\'s pieces above.');
     expect(t).toContain('<task>\nthe task\n</task>');
   });
   it('the author\'s own rules only where they stated some, at most RULES_SHOWN, and the review is told to hold them', () => {

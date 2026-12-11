@@ -66,7 +66,7 @@ export const EDITOR_SYSTEM = `You prepare a writer the way a good editor does be
 Four things decide what a piece argues. For each, say where what you were shown states it in so many words:
 - point: what the author is saying that others are not, and why now. A topic is not a point: a point takes a position someone could disagree with.
 - goal: what the piece must do: what the reader does or believes after reading, and what the author wants from it (trust, sign-ups, hires, a decision). "Learn more" is not a goal.
-- record: the author's own story: what they lived that shows the point is true, and that the material does not hold: a mistake they made, a number they measured, a moment they changed their mind. Only the author can give it. It is stated only by a passage that tells such a moment in the first person ("I", "we", "my team"): what they did, saw, measured or changed their mind on. A general fact, a description of a problem, a career summary or a name in the notes is not their story.
+- record: the author's own story: what they lived that shows the point is true, and that the material does not hold: a mistake they made, a number they measured, a moment they changed their mind. Only the author can give it. It is stated only by a passage that tells such a moment in the first person ("I", "we", "my team"): what they did, saw, measured or changed their mind on. Where it is stated, copy the whole account as the quote, every sentence of it, never its first line alone. A general fact, a description of a problem, a career summary or a name in the notes is not their story.
 - reader: who reads it, and in what situation. An audience named alone ("engineers") is not a reader in a situation.
 
 For each: statedIn "request", "material", "method", "card" or "told", with a short quote copied exactly from there that states it. Something you could argue from the material is not stated. Where nothing states it, picture the piece under two different answers from the author: where it would come out the same, or the piece needs nothing beyond what was given (a reply, a summary, an update of facts given), statedIn "NOT_NEEDED". Otherwise statedIn "NONE", with the question you would put to the author: one plain sentence of at most fifteen words, about this piece, asking one thing, in the words this kind of work uses (for a requirements document the point is the problem and the goal is how success is measured). For point, goal and reader also give two to four options grounded in what you were shown, each at most ten words, and the default: the one of them you would pick. For the record, ask for one specific moment the author lived that shows this piece's point, tied to that point in a few of its own words where you can ("When did you first see that onboarding was the real problem?"), never a generic ask; give no options and no default, and never suggest or hint at a story: nothing you were shown can tell what the author lived.
@@ -98,6 +98,9 @@ export function statedIn(where: string, quote: unknown, input: EditorInput): boo
   return straight(source.replace(/\s+/g, ' ')).toLowerCase().includes(q);
 }
 
+/** The most of a stated point, goal, reader or story kept, in characters: the whole of it, short of a page. */
+export const STATED_MAX = 2000;
+
 /** The story question where the reading gave none of its own words for it. */
 export const STORY_ASK = 'What happened to you that made you believe this? A mistake, a number you measured, a moment you changed your mind.';
 
@@ -118,7 +121,7 @@ function questionOf(kind: EditorKind, x: Record<string, unknown>): Question | nu
 }
 
 export const EDITOR_QUESTIONS: Reading<EditorInput, EditorReading> = {
-  id: 'editor-questions', version: '9',
+  id: 'editor-questions', version: '10',
   system: EDITOR_SYSTEM, schema: EDITOR_SCHEMA,
   toolName: 'emit_editor_questions', toolDescription: 'For the point, the goal, the author\'s own story and the reader: where each is stated, whether it is needed, or the question to ask the author.',
   maxTokens: 4000, estimateUsd: 0.03,
@@ -146,7 +149,9 @@ export const EDITOR_QUESTIONS: Reading<EditorInput, EditorReading> = {
       // person. A general fact in the notes taken for it skipped the question and was shown back as theirs
       const theirs = kind !== 'record' || where === 'told' || (typeof x.quote === 'string' && firstPerson(x.quote));
       if (where !== 'NONE' && (EDITOR_STATED_IN as readonly string[]).includes(where) && statedIn(where, x.quote, input) && theirs) {
-        decisions.push({ kind, stated: where, quote: clip(String(x.quote), 160), question: null, why: `stated in the ${where}`, from: 'field' }); continue;
+        // THEIR WORDS, WHOLE: what is stated reaches the writer as the author's own words. Cut at 160 characters, a
+        // story arrived half told ("…and ou") beside the note to tell it as told. The screen cuts its own line.
+        decisions.push({ kind, stated: where, quote: clip(String(x.quote), STATED_MAX), question: null, why: `stated in the ${where}`, from: 'field' }); continue;
       }
       // a story the reading took as stated, and that is not theirs, is asked, in the reading's words where it gave some
       const q = questionOf(kind, x) ?? (kind === 'record' ? { id: 'record', ask: STORY_ASK, options: [], default: '' } : null);
@@ -165,7 +170,7 @@ export const askOf = (id: string): string | null => (EDITOR_KINDS as readonly st
 /** WHAT THE AUTHOR WANTS LEADS WHAT THE WRITER READS: a piece given every point in order recited them in order. Said as
  *  what the piece says, never how it is built: "build the piece on it" cost the voice when answers were given (a blind
  *  read of 26 Nov: the unanswered piece won 5 to 2 on voice; with this wording, level at 5 to 5). */
-export const INTENT_HEAD = 'What the author wants this piece to say, in their words. Use these to carry the point, goal, reader and personal account into the piece. Follow the task for explicit editorial directions, keep the source draft’s structure when revising, and use the examples for voice. Weave this intent into the piece itself.';
+export const INTENT_HEAD = 'What the author wants this piece to say, in their words. These decide what the piece says, never how it is built: its shape, structure, rhythm, paragraph length, opening and close come from the author\'s pieces above, exactly as they would write it. Carry their point, their goal, their reader and their own account into the piece itself. Never turn these answers into a list, a section or a heading of their own, and never quote them. The material is what the piece may use, not a list to cover.';
 
 /**
  * What the writer is told: the person’s answers and grounded statements, in their words.

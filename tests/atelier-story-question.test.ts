@@ -47,7 +47,7 @@ describe('the question asks for a moment the author lived', () => {
     expect(EDITOR_SYSTEM).toContain('never suggest or hint at a story');
   });
   it('the new wording is read again, never replayed from a reading kept under the old one', () => {
-    expect(EDITOR_QUESTIONS.version).toBe('9');
+    expect(EDITOR_QUESTIONS.version).toBe('10');
   });
   it('on the brief, the labels line up beside "Your story"', () => {
     expect(briefLines([], [{ id: 'point', answer: 'Tools die' }, { id: 'record', answer: 'In March we lost a year of notes' }]))

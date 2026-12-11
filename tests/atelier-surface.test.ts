@@ -59,9 +59,10 @@ export function readings(): string[] {
 // 9 Dec 2026 (owner's go, the story as told): +1 file, +97 lines and +15 on verify's side, and one reading (strength-read, Opus): where the author gave their story, the writer adds nothing to it, and each sentence that says more than they gave is listed under the piece.
 // 10 Dec 2026, +52 lines for direct and +7 for verify. Draft revision, brief-stated intent, word targets and their run records.
 // 10 Dec 2026: provider-aware routing, attempt accounting, deadlines, and stage telemetry.
+// 11 Dec 2026 (owner's go, built as theirs): +109 lines and +23 on verify's side, no new reading: the pieces decide how the piece is built, the draft's build is counted against theirs, the person's words reach the writer whole, the stated length is read from the brief and corrected once.
 const HELD = {
-  'cli/direct.ts': { files: 146, lines: 34937 },
-  'cli/commands/verify.ts': { files: 123, lines: 30694 },
+  'cli/direct.ts': { files: 146, lines: 35046 },
+  'cli/commands/verify.ts': { files: 123, lines: 30717 },
 } as const;
 const READINGS_HELD = 41;
 

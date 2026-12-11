@@ -739,6 +739,8 @@ export interface DirectRecord {
    */
   readonly toldWriter?: readonly string[];
   readonly requestedLength?: { readonly asked: string; readonly min: number | null; readonly max: number | null; readonly words: number; readonly met: boolean };
+  /** how the delivered piece is built beside the author's pieces shown: headings for every 1,000 words, and the share of sentences of six words or fewer */
+  readonly build?: { readonly headingsPer1000: { readonly piece: number; readonly theirs: number }; readonly shortShare: { readonly piece: number; readonly theirs: number }; readonly toldReview: boolean };
   readonly revision?: { readonly source: string; readonly sourceSentences: number; readonly verbatimSentences: number; readonly retainedOrder: boolean | null };
   readonly story?: { readonly asked: boolean; readonly source?: 'stated'; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string;
     /** where they gave it: each sentence of the piece that says more than they gave (core/direct/strength.ts), with the words that go further */

@@ -34,9 +34,9 @@ import type { RuntimeBinding } from '../core/runtime/binding.js';
 import type { SkillVersion, StandardVersion, DirectRecord, RepairRecord, InvocationSettings, LatitudeLevel, InferredItem } from '../core/state/canonical-state.js';
 import { runOnce, draftMaxTokens, type Written } from '../core/loop/run-once.js';
 import { workField, workRecord } from '../core/loop/work-field.js';
-import { catalogueOf, lexicalOrder, titleOf, withinBudget, PIECE_BUDGET_CHARS, type Piece } from '../core/direct/pieces.js';
+import { catalogueOf, lexicalOrder, titleOf, withinBudget, buildOf, buildGapNote, PIECE_BUDGET_CHARS, type Piece } from '../core/direct/pieces.js';
 import { PIECE_ROUTE, voiceOnly, type Route } from '../core/direct/route.js';
-import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
+import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, lengthAsk, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { sentencesOf } from '../core/observers/text.js';
 import { correctionsOf } from '../core/direct/kept.js';
 import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, ALSO_ID, NO_STORY_NOTE, STORY_AS_TOLD_NOTE, editorNote, askOf, storyMissing, storyGiven, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
@@ -500,22 +500,28 @@ function revisionRetention(source: string, output: string) {
     retainedOrder: kept.length < 2 ? null : kept.every((index, i) => i === 0 || index > kept[i - 1]) };
 }
 
-function sourceDraftOf(input: Pick<DirectContext, 'asked' | 'material'>) {
-  // A named draft is editable. Feedback and fresh composition keep the source on the material path.
-  const critique = /\b(?:give|write|provide) (?:me )?(?:feedback|notes|a critique|a review)\b|^\s*(?:critique|review|evaluate)\b/i.test(input.asked);
-  const fresh = /\b(?:start (?:over|from scratch)|(?:write|create) (?:a |an )?(?:new|fresh) (?:piece|post|article|essay))\b/i.test(input.asked);
-  const explicitlyRevising = /\b(?:revise|rewrite|edit|polish|tighten)\s+(?:(?:my|the|this|our|attached)\s+)*(?:draft|piece|essay|post|article)\b/i.test(input.asked);
-  const namedDraft = input.material.find((m) => /^draft$/i.test(m.name.trim()) && m.text.trim());
-  return !critique && !fresh
-    ? namedDraft ?? (explicitlyRevising && input.material.length === 1 && input.material[0].text.trim() ? input.material[0] : undefined)
-    : undefined;
+/**
+ * THE DRAFT A RUN REVISES. What the request does with a supplied text is read (core/direct/route.ts, `draftUse`), never
+ * matched on its words: a pattern took "review my draft for typos and tighten it" for a request for feedback. A file
+ * the person named `draft` (--with draft=<file>) is declared by that name, and is revised unless the reading says the
+ * request asks for feedback or a fresh piece. A single unnamed file is revised only where the reading says so. With no
+ * reading, only the named draft.
+ */
+export function sourceDraftOf(material: DirectContext['material'], use: Route['draftUse']) {
+  const named = material.find((m) => m.name.trim().toLowerCase() === 'draft' && m.text.trim());
+  if (use === 'feedback' || use === 'fresh') return undefined;
+  return named ?? (use === 'revise' && material.length === 1 && material[0].text.trim() ? material[0] : undefined);
 }
 
-function directLength(asked: string, routeLength: string | null | undefined) {
+export function directLength(asked: string, routeLength: string | null | undefined) {
   const lengthSaidIn = routeLength ?? asked;
   // A grounded quote narrows the parser's input. Fall back to reading the request.
-  const lengthAsked = statedLength(lengthSaidIn ?? '') ?? statedLength(asked);
-  const lengthTarget = lengthAsked && notHeldBecause(asked, lengthAsked) === null ? inWords(lengthAsked) : null;
+  const quoted = routeLength ? statedLength(routeLength) : null;
+  const lengthAsked = quoted ?? statedLength(lengthSaidIn ?? '') ?? statedLength(asked);
+  // WHICH COUNT IS THE LENGTH: where the reading quoted the words that state it, that is settled, and only the quote is
+  // weighed. Weighed against the whole request, "around 700 words" beside a story with "a 14-page spec" in it was two
+  // counts, held as neither, and the piece was written to no length (3 runs of 21).
+  const lengthTarget = lengthAsked && notHeldBecause(quoted && routeLength ? routeLength : asked, lengthAsked) === null ? inWords(lengthAsked) : null;
   const [low, high] = lengthTarget ? statedBounds(lengthTarget) : [null, null];
   const lengthInstruction = low !== null && high !== null
     ? low === high ? `Write exactly ${Math.round(low)} words.` : `Keep the finished piece between ${Math.ceil(low)} and ${Math.floor(high)} words.`
@@ -543,17 +549,19 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   const catalogue = catalogueOf(builtPieces(voice, store.getExemplar(given.L)), kept.filter((k) => !k.correctionOnly).map((k) => ({ text: k.text, request: k.request })));
   const materialText = given.material.map((m) => m.text).join('\n\n');
 
-  const sourceDraft = sourceDraftOf(given);
-  const notes = given.material.filter((m) => m !== sourceDraft);
-  const notesText = notes.map((m) => m.text).join('\n\n');
   const select = argv.includes('--voice-select');
   const method = store.getMethod(given.L)?.text ?? '';
   const shortlist = catalogue.length <= 24 ? catalogue : lexicalOrder(catalogue, `${given.asked}\n${materialText.slice(0, 4000)}`)
     .slice(0, 24).flatMap((id) => { const piece = catalogue.find((p) => p.id === id); return piece ? [piece] : []; });
   // 1. WHICH PIECES: a reading of the request, grounded; the shared-words floor when no model can read.
   const routeBudget: Budget = { spentUsd: 0, capUsd: 0.1, maxCalls: 1 };
-  const decided = await readContext(PIECE_ROUTE, { request: given.asked, material: materialText, method, pieces: shortlist, ...(select ? { select } : {}) }, contextReaderClient(), contextReaderModel(), routeBudget, 'other');
+  // the reading is shown the opening of the material: a file named as the draft goes last, so a brief is read first
+  const forRoute = [...given.material].sort((a, b) => Number(a.name.trim().toLowerCase() === 'draft') - Number(b.name.trim().toLowerCase() === 'draft')).map((m) => m.text).join('\n\n');
+  const decided = await readContext(PIECE_ROUTE, { request: given.asked, material: forRoute, method, pieces: shortlist, ...(select ? { select } : {}) }, contextReaderClient(), contextReaderModel(), routeBudget, 'other');
   const route: Route = decided.value;
+  const sourceDraft = sourceDraftOf(given.material, decided.by === 'model' ? route.draftUse : undefined);
+  const notes = given.material.filter((m) => m !== sourceDraft);
+  const notesText = notes.map((m) => m.text).join('\n\n');
   // VOICE ONLY (core/direct/route.ts): the person's content keeps its shape; the structure rules read off the pieces are set aside for this run
   const voiceRun = select && decided.by === 'model' && route.takes === 'voice' ? voiceOnly(given.std) : null;
   const c: DirectContext = voiceRun ? { ...given, std: voiceRun.std } : given;
@@ -652,6 +660,8 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   let reviewOff = ''; let reviewBroke: string[] = [];
   // what the piece says beyond what the author gave, read where they gave their story; null where it was not read
   let finalText = '';
+  // how the author's pieces shown are built, counted once; whether the review was told of a gap
+  const theirBuild = buildOf(shown.map((p) => p.text)); let buildTold = false;
   let strength: NonNullable<DirectRecord['story']>['strength'];
   let added: NonNullable<DirectRecord['story']>['added'] | null = null;
   const evidence = [c.asked, ...intent.map((a) => a.answer), materialText].filter((x) => x.trim()).join('\n\n');
@@ -691,25 +701,37 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           ...findings.map(({ sentence, says }) => `- ${JSON.stringify(sentence)} adds ${JSON.stringify(says)}.`),
         ].join('\n') : '';
         const reviewer = process.env.ATELIER_REVIEW_MODEL;
+        // HOW THE DRAFT IS BUILT, AGAINST THE AUTHOR'S OWN (core/direct/pieces.ts): two counts, no call
+        const buildNote = buildGapNote(buildOf([draft]), theirBuild);
+        buildTold = Boolean(buildNote);
         const ask = reviewAsk(draft, {
-          material: notes, edits: corrections, rules, method, style: [styleNoteNow, storyNote].filter(Boolean).join('\n\n'),
+          material: notes, edits: corrections, rules, method, style: [buildNote, styleNoteNow, storyNote].filter(Boolean).join('\n\n'),
           answered: asking.answers.length > 0, noStory, storyGiven: ownStory, revision: Boolean(sourceDraft),
           length: lengthInstruction ? `The current draft is ${wordsWritten(draft)} words. ${lengthInstruction}` : '',
         });
         const again = await reviewProse(reviewer ? clientAndBinding('target', reviewer).client : c.client,
-          budget, stable, variable, ask, draft, runTokens, flag('--effort') === undefined ? 'medium' : effort);
+          budget, stable, variable, ask, draft, runTokens, effort);
         // A REVIEW RETURNS THE PIECE, REVISED. Asked to change only what needs changing, a reply under half the draft's
         // words is no revision of it (a remark about the draft, a fragment): the draft is delivered, and it is said.
         const [was, now] = [wordsWritten(draft), wordsWritten(again.piece)];
-        if (lengthDistance(now) > lengthDistance(was)) {
-          review = { ran: false, why: 'its revision moved further from the requested length' };
-          c.say('(the self-review moved further from the requested length, so the first draft is kept)');
-        } else if (now * 2 < was && (!lengthTarget || lengthDistance(now) > 0)) { review = { ran: false, why: `its reply was not the piece (${now} words against the draft's ${was})` }; c.say(`(the self-review did not return the piece, so the first draft is delivered: ${now} words came back against the draft's ${was})`); }
+        if (now * 2 < was && (!lengthTarget || lengthDistance(now) > 0)) { review = { ran: false, why: `its reply was not the piece (${now} words against the draft's ${was})` }; c.say(`(the self-review did not return the piece, so the first draft is delivered: ${now} words came back against the draft's ${was})`); }
         else {
           output = again.piece; review = { ran: true };
           if (styleNoteNow && style) style = { ...style, steered: true };
+          // THE REVIEW IS KEPT, AND THE LENGTH IS CORRECTED ONCE. A review that landed further from the stated length
+          // was thrown away and the first draft shipped unreviewed (2 runs of 21): the review is where the author's
+          // habits are fixed. Outside the length, one ask changes the length and nothing else; kept only where it
+          // lands nearer and is still the piece.
+          const room = inferenceLimits();
+          if (lengthInstruction && lengthDistance(now) > 0 && (!room || ((room.maxCalls === null || room.maxCalls - room.attempts > 2) && room.capUsd - (processSpentUsd() - c.spentBefore) >= PROSE_ESTIMATE_USD + 0.3))) {
+            try {
+              const fitted = await prose(c.client, budget, stable, variable, lengthAsk(output, now, lengthInstruction), 'low', 'emit_length', runTokens);
+              const got = wordsWritten(fitted.piece);
+              if (lengthDistance(got) < lengthDistance(now) && got * 2 >= now) output = fitted.piece;
+            } catch { /* the reviewed piece stands, and its length is said under it */ }
+          }
         }
-      } catch (e) { review = { ran: false, why: `the review could not run: ${(e as Error).message.split('\n')[0]}` }; }
+      } catch (e) { review = { ran: false, why: `the review could not run: ${(e as Error).message.split('\n')[0]}` }; c.say(`(the self-review could not run, so the first draft is delivered: ${review.why})`); }
     }
     // 3b. A FACT ONLY AN EXAMPLE'S CASE HELD (core/loop/grounding.ts). The writer is shown the author's pieces whole, so
     // a name or a figure of their case can land in this one as a fact about the person's. Each such sentence is
@@ -831,6 +853,8 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     route: { by: decided.by, reader: decided.reader, kind: route.kind, ...(decided.why ? { why: decided.why } : {}), ...(route.keepWording ? { keepWording: route.keepWording } : {}) }, effort, review, corrections: corrections.length,
     ...(method.trim() ? { method: true } : {}), ...(lengthGuide ? { lengthGuide: { from: lengths[0], to: lengths[lengths.length - 1] } } : {}), ...(said ? { purposeToWriter: true } : {}), questions: { by: asking.by, asked: asking.questions.map((q) => q.id), answered: asking.answers.map((a) => a.id), ...(asking.passed?.length ? { passed: asking.passed } : {}) },
     toldWriter: [asking.note && 'intent', sourceDraft && 'sourceDraft', ownStory && 'storyAsTold', noStory && 'noStory', lengthInstruction && 'requestedLength', voiceRun && 'voiceOnly'].filter((item): item is string => typeof item === 'string' && item.length > 0),
+    ...(theirBuild.words && finalText.trim() ? (() => { const b = buildOf([finalText]); const per = (x: { headings: number; words: number }): number => (x.words ? Math.round((x.headings / x.words) * 10_000) / 10 : 0); const share = (x: { short: number; sentences: number }): number => (x.sentences ? Math.round((x.short / x.sentences) * 1000) / 1000 : 0);
+      return { build: { headingsPer1000: { piece: per(b), theirs: per(theirBuild) }, shortShare: { piece: share(b), theirs: share(theirBuild) }, toldReview: buildTold } }; })() : {}),
     ...(sourceDraft ? { revision: { source: sourceDraft.name, ...revisionRetention(sourceDraft.text, finalText) } } : {}),
     ...(lengthTarget ? { requestedLength: { asked: lengthTarget.raw, min: low, max: high,
       words: wordsWritten(finalText), met: lengthDistance(wordsWritten(finalText)) === 0 } } : {}),

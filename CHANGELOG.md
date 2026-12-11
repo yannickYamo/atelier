@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Your pieces decide how a new piece is built, also when you hand over a draft: the draft decides what is argued and in what order, your pieces decide how it opens, moves and closes. Before the review, the draft's headings and short sentences are counted against your pieces, and the review is told where it has more than you do.
+- What you state in the request (your point, goal, reader, story) reaches the writer whole. It was cut at 160 characters.
+- A length is read from a brief in your material too, and it stands when your story holds another count ("a 14-page spec"). A reviewed piece outside the length gets one correction of length only; the review is no longer dropped for it.
+- Whether a supplied text is revised, commented on or set aside for a fresh piece is read from the request. A file given as `draft=` is revised unless the request asks otherwise.
+- When the review cannot run, the run says so.
 - Give direct reviews their own completion allowance and retry a truncated review at lower effort. Story findings reach the reviewer before editing. Custom Anthropic gateways default to Opus 5, and normal output keeps the review details beside the piece in a single note.
 
 - The Anthropic writer defaults to Fable 5.2. The direct editor and routing readers remain independently selectable, including on OpenAI-compatible and Gemini backends.
