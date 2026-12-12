@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Where you gave your story, the delivered piece is read for what it says beyond it only in the paragraphs the review changed. What was found in a paragraph that stood is kept. A piece the review left as it was is not read again.
 - A passage that stands word for word in three or more of your pieces (a note about the author under every post, a footer) is no longer written into every new piece. The reading that chooses your pieces says whether it belongs to the page or to your writing; one that belongs to the page is left out of what the writer reads, and the run says so. A sign-off or a closing call you write yourself stays.
 - Your rules that code counts are counted on the draft before the review, at no model call. The review is told which the draft breaks, with what was found, so a broken rule is mended in the review itself. The later correction stays for a piece that breaks one all the same.
 - With no story given, the review is no longer asked to keep "the facts of the author's story" in the same breath as taking out anything told as lived.

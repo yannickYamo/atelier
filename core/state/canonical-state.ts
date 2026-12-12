@@ -748,7 +748,9 @@ export interface DirectRecord {
   readonly revision?: { readonly source: string; readonly sourceSentences: number; readonly verbatimSentences: number; readonly retainedOrder: boolean | null };
   readonly story?: { readonly asked: boolean; readonly source?: 'stated'; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string;
     /** where they gave it: each sentence of the piece that says more than they gave (core/direct/strength.ts), with the words that go further */
-    readonly added?: readonly { readonly sentence: string; readonly says: string }[]; readonly strength?: 'read' | 'unavailable' | 'off' };
+    readonly added?: readonly { readonly sentence: string; readonly says: string }[]; readonly strength?: 'read' | 'unavailable' | 'off';
+    /** the delivered piece's story reading read only the paragraphs changed since the draft's: how many, of how many */
+    readonly reread?: { readonly changed: number; readonly of: number } };
   /**
    * How the author writes, read on the text (core/direct/style.ts): their always-or-often habits and the steps of their
    * method no check reads, each held, not held or not read. `on` is the text read (the first draft when `steered`, the
