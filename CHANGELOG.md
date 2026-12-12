@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- Your rules that code counts are counted on the draft before the review, at no model call. The review is told which the draft breaks, with what was found, and which it holds and must still hold, so a broken rule is mended in the review itself. The later correction stays for a piece that breaks one all the same.
+- Your rules that code counts are counted on the draft before the review, at no model call. The review is told which the draft breaks, with what was found, so a broken rule is mended in the review itself. The later correction stays for a piece that breaks one all the same.
+- With no story given, the review is no longer asked to keep "the facts of the author's story" in the same breath as taking out anything told as lived.
 - CI runs once per tree: a push to main whose tree a pull request already passed is not run again. CI runs on Linux only.
 - A reviewed piece that breaks one of your rules is corrected once on that rule and kept; the first draft is delivered only if the rule still does not hold.
 - With your story given, nothing is written as something you lived, saw, thought or used to do unless you gave it, anywhere in the piece. An example you did not give is written as the general case or the reader's.

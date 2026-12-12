@@ -100,7 +100,7 @@ describe('the self-review and the rules code holds', () => {
     expect(j.output).toContain('The count was forty.');
   }, 120_000);
   // THE RULES CODE COUNTS ARE READ ON THE DRAFT FIRST, AND SAID TO THE REVIEW (core/direct/prompt.ts, `countedNote`)
-  it('the review is told which counted rules the draft holds, and which it breaks with what was found; the record keeps the counts', async () => {
+  it('the review is told which counted rules the draft breaks, with what was found, and nothing of the rules it holds; the record keeps the counts', async () => {
     const cli = session();
     await set({ emit_step_checks: CHECKS, __plain: [DRAFT, BETTER] });
     expect(cli('new', join(FX, 'voice'), '--method', join(FX, 'rules.md'), '--name', 'post-voice', '--yes', '--latitude', 'creative', ...be()).code).toBe(0);
@@ -109,8 +109,8 @@ describe('the self-review and the rules code holds', () => {
     await set({ __plain: [DRAFT, BETTER] });
     const held = jsonOf(cli('invoke', '--skill', 'post-voice', 'Write a post on this week\'s news about the wharf.', '--claims', 'pattern', '--json', ...be()).out);
     const first = (await reviews()).pop() ?? '';
-    expect(first).toContain('of the author\'s, by count. The revised piece must still hold');
-    expect(first).not.toContain('The draft breaks');
+    // only what is broken is named: the rules the draft holds add nothing to what the review is asked
+    expect(first).not.toContain('by count');
     const told = (held.direct as unknown as { build?: { counted?: { broken: number; held: number } } }).build?.counted;
     expect(told?.broken).toBe(0);
     expect(told?.held).toBeGreaterThanOrEqual(1);

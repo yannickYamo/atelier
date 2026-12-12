@@ -63,8 +63,8 @@ export function readings(): string[] {
 // 11 Dec 2026 (owner's go, same day): a reviewed piece that breaks a rule is corrected once on that rule before the first draft is taken; the author's past is written only where they gave it.
 // 11 Dec 2026 (owner's "execute" on the checks plan): +26 lines and +16 on verify's side, no new reading: the rules code counts are read on the draft and said to the review.
 const HELD = {
-  'cli/direct.ts': { files: 146, lines: 35117 },
-  'cli/commands/verify.ts': { files: 123, lines: 30754 },
+  'cli/direct.ts': { files: 146, lines: 35115 },
+  'cli/commands/verify.ts': { files: 123, lines: 30752 },
 } as const;
 const READINGS_HELD = 41;
 

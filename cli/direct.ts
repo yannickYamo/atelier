@@ -711,7 +711,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           const counted = onDraft.checked.filter((x) => acts(x) && !x.requirementId.startsWith('UNSOURCED'));
           const brokenNow = counted.filter((x) => x.result.verdict === 'VIOLATED').map((x) => ({ rule: x.statement, found: x.result.detail }));
           const heldNow = counted.filter((x) => x.result.verdict === 'MET').map((x) => x.statement);
-          rulesNote = countedNote(brokenNow, heldNow);
+          rulesNote = countedNote(brokenNow);
           countedTold = { broken: brokenNow.length, held: heldNow.length };
         } catch { /* the review runs without the counts, as before */ }
         const ask = reviewAsk(draft, {
