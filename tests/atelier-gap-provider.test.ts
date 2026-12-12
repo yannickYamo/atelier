@@ -25,6 +25,13 @@ describe('M11: the provider adapter', () => {
     const out = await Promise.allSettled([c.complete(req), c.complete(req), c.complete(req)]);
     expect(out.map((o) => o.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
   });
+  it('a model known to refuse thinking "disabled" is never sent it: Opus 5.5 gets no thinking field, Sonnet 5.5 gets between_tools, each in one call', async () => {
+    const sent: (string | null)[] = [];
+    const record = async (b: Body): Promise<unknown> => { sent.push(b.thinking?.type ?? null); if (b.thinking?.type === 'disabled') throw refused('thinking.type: disabled is not supported for this model'); return ok(); };
+    await client('claude-opus-5-5', record).complete(req);
+    await client('claude-sonnet-5-5', record).complete(req);
+    expect(sent).toEqual([null, 'between_tools']);
+  });
   it('under tool_choice auto, a reply that ends with no tool call is asked for once more', async () => {
     let n = 0;
     const c = client('claude-test-auto', (b) => {
