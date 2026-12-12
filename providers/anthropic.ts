@@ -66,7 +66,7 @@ export function accountRefusal(status: number | undefined, body: string, request
 /** Models this process has seen refuse forced tool choice. Learned from the API's own 400, not listed. */
 const noForcedChoice = new Set<string>();
 const fixedSampling = (model: string): boolean => /^claude-(?:fable-5-2|(?:sonnet|opus|haiku)-5-5)(?:[-.:]|$)/i.test(model);
-const alwaysAdaptive = (model: string): boolean => /^claude-fable-5-2(?:[-.:]|$)/i.test(model);
+const alwaysAdaptive = (model: string): boolean => /^claude-(?:fable-5-2|opus-5-5)(?:[-.:]|$)/i.test(model);
 /** Models that rejected a `temperature` setting: asked once, then called without one. */
 const noTemperature = new Set<string>();
 /** Models that refused `output_config.effort`: a prose call to them is sent without it, once known. */
@@ -81,9 +81,9 @@ const noThinkingField = new Set<string>();
  * Models that take thinking off as `between_tools` rather than `disabled` (the API's own 400 says which: "send
  * thinking: between_tools instead of disabled"): asked once, then called with that form. The model does not think
  * before answering either way; the short notes it writes between tool calls come back as thinking blocks, counted
- * below as any other.
+ * below as any other. Sonnet 5.5 is known to, so no run opens with a refused call; Opus 5.5 is sent no thinking field.
  */
-const betweenTools = new Set<string>();
+const betweenTools = new Set<string>(['claude-sonnet-5-5']);
 /** Whether an error is the API asking for `between_tools` in place of `disabled`. */
 export const wantsBetweenTools = (e: unknown): boolean => {
   const f = statusAndBody(e);
