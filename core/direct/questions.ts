@@ -195,8 +195,13 @@ export const NO_STORY_NOTE = 'The author gave no story of their own for this pie
  * they never said ("We did this for three sprints before anyone said out loud…" from "it took three sprints"; "Every one
  * of my promotions followed this pattern"), on 10 of 11 pieces of a study of 9 Dec. Where it goes and how it is told
  * are the writer's; what happened is the author's.
+ *
+ * THE AUTHOR'S PAST, ANYWHERE IN THE PIECE. With the story itself held, 16 pieces of 21 still added a lived detail
+ * elsewhere (a study of 11 Dec): "a thing I've watched go wrong many times", "which used to confuse me a lot", "I used
+ * to think of docs as the boring accurate option". The rule is about any sentence that says what the author lived, and
+ * it gives the writer somewhere to go: the general case, or the reader's.
  */
-export const STORY_AS_TOLD_NOTE = 'The author\'s story is theirs as they told it. Choose where it goes and how it is told, but add nothing to it they did not say: no event, person, number, result, reaction, feeling or habit of theirs beyond their words.';
+export const STORY_AS_TOLD_NOTE = 'The author\'s story is theirs as they told it. Choose where it goes and how it is told, but add nothing to it they did not say: no event, person, number, result, reaction, feeling or habit of theirs beyond their words. The same holds for every sentence about the author\'s own past, anywhere in the piece: what they or their team did, saw, heard, thought, felt, used to do or have often seen is written only where their story, their draft, their notes or the task says it. Where the piece needs an example or a scene they did not give, write it as the general case or as the reader\'s ("you"), never as something the author lived.';
 
 /** Whether the author gave their story for this piece: the writer is told STORY_AS_TOLD_NOTE and the review holds the piece to it. */
 export const storyGiven = (answers: readonly { readonly id: string; readonly answer: string }[]): boolean => answers.some((a) => a.id === 'record' && a.answer.trim() !== '');

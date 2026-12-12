@@ -99,6 +99,39 @@ It is ${words} words. ${instruction} Cut repetition, or expand points that what 
 Return only the full piece, in Markdown, starting with its title if it has one.`;
 }
 
+/**
+ * ONE CORRECTION OF THE RULES A REVIEW BROKE, AND NOTHING ELSE. A rule that is about the whole piece (three paragraphs a
+ * section at most, a count of dashes) is not mended by rewriting the sentences that break it; the reviewed piece was
+ * then thrown away for the first draft (3 runs of 21, a study of 11 Dec), and the review is where the author's habits
+ * are fixed. Asked once, on the reviewed piece; kept only where code then finds the rules held.
+ */
+export function rulesAsk(piece: string, broken: readonly { readonly rule: string; readonly found?: string }[]): string {
+  return `Here is the piece:
+
+<draft>
+${piece.trim()}
+</draft>
+
+It breaks ${broken.length === 1 ? 'this rule of the author\'s' : 'these rules of the author\'s'}:
+${broken.map((b) => `- ${b.rule.replace(/\s+/g, ' ').trim()}${b.found?.trim() ? ` (found: ${b.found.replace(/\s+/g, ' ').trim().slice(0, 300)})` : ''}`).join('\n')}
+
+Change the piece so each one holds, with the smallest change that does it. Change nothing else: its voice, its order, its length, its facts and the author's own account stay as they are.
+
+Return only the full piece, in Markdown, starting with its title if it has one.`;
+}
+
+/**
+ * WHAT CODE COUNTED ON THE DRAFT, SAID TO THE ONE REVIEW. The rules code counts were read after the review, so a rule the
+ * draft broke cost a further call to mend. They are counted on the draft first, at no call, and the review is told which
+ * it breaks, with what was found. Only those: naming the rules the draft already holds as well doubled what the review
+ * was asked (8 asks to 16 on a traced run, 11 Dec) and the pieces read less like the author. The later correction
+ * (`rulesAsk`) stays, for a review that breaks a rule the draft held.
+ */
+export function countedNote(broken: readonly { readonly rule: string; readonly found?: string }[]): string {
+  const line = (t: string): string => t.replace(/\s+/g, ' ').trim().slice(0, 200);
+  return broken.length ? `The draft breaks ${broken.length === 1 ? 'this rule' : 'these rules'} of the author's, by count. Make ${broken.length === 1 ? 'it' : 'each'} hold:\n${broken.map((b) => `- ${line(b.rule)}${b.found?.trim() ? ` (found: ${line(b.found)})` : ''}`).join('\n')}` : '';
+}
+
 /** The user turn that asks for the first draft. */
 export const DRAFT_ASK = 'Write the piece now. Return only the piece, in Markdown, starting with its title if it has one.';
 
@@ -120,7 +153,7 @@ export function reviewAsk(draft: string, x: Pick<DirectInput, 'material' | 'edit
 ${draft.trim()}
 </draft>
 
-Read it as the author of the pieces above would. Fix anything they would not write${x.method?.trim() ? ', anything that goes against their method' : ''}${rulesBlock(x.rules) ? ', anything that breaks one of the author\'s rules (each one must hold)' : ''}, any figure, name or story that does not come from ${sources}${x.noStory ? ' (the author gave no story of their own: take out anything told as something they or their team lived, did, saw, measured or said that is not given)' : ''}${x.storyGiven ? ' (the author\'s story is theirs as they told it: take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say)' : ''}, and any claim made stronger than ${from.length > 1 ? 'these support' : 'it supports'}. Change only what needs changing; leave the rest of the draft as it is.${x.revision ? ' Preserve the source draft’s argument, sequence and personal facts. Keep distinctive wording where it suits the voice. Adjust phrasing, including unnecessary first person, while keeping who actually did what clear.' : ''}${x.length ? ` ${x.length} Cut repetition or expand supported points as needed. Preserve the required points and the facts of the author’s story.` : ''}${corrections}${x.style?.trim() ? `\n\n${x.style.trim()}` : ''}
+Read it as the author of the pieces above would. Fix anything they would not write${x.method?.trim() ? ', anything that goes against their method' : ''}${rulesBlock(x.rules) ? ', anything that breaks one of the author\'s rules (each one must hold)' : ''}, any figure, name or story that does not come from ${sources}${x.noStory ? ' (the author gave no story of their own: take out anything told as something they or their team lived, did, saw, measured or said that is not given)' : ''}${x.storyGiven ? ' (the author\'s story is theirs as they told it: take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say; and any other sentence saying what the author or their team did, saw, heard, thought, felt, used to do or have often seen that is not given is put as the general case or as the reader\'s, or taken out)' : ''}, and any claim made stronger than ${from.length > 1 ? 'these support' : 'it supports'}. Change only what needs changing; leave the rest of the draft as it is.${x.revision ? ' Preserve the source draft’s argument, sequence and personal facts. Keep distinctive wording where it suits the voice. Adjust phrasing, including unnecessary first person, while keeping who actually did what clear.' : ''}${x.length ? ` ${x.length} Cut repetition or expand supported points as needed. Preserve the required points${x.noStory ? '' : ' and the facts of the author’s story'}.` : ''}${corrections}${x.style?.trim() ? `\n\n${x.style.trim()}` : ''}
 
 Return only the full revised piece, in Markdown, starting with its title if it has one.`;
 }
