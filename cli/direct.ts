@@ -19,7 +19,7 @@
 // who chose it, so `atelier report`, `rate`, `fix` and `keep` read it as any other run.
 
 import { STORY_FOLLOW_UP } from '../core/direct/story.js';
-import { STRENGTH_READ } from '../core/direct/strength.js';
+import { STRENGTH_READ, STRENGTH_MAX } from '../core/direct/strength.js';
 import { STYLE_READ, STYLE_ANSWERS_MAX, styleGroups, styleItems, answerItems, styleNote, styleLines, type StyleReading } from '../core/direct/style.js';
 import * as store from '../core/state/store.js';
 import { sha } from '../core/state/receipt.js';
@@ -670,11 +670,22 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   let added: NonNullable<DirectRecord['story']>['added'] | null = null;
   const evidence = [c.asked, ...intent.map((a) => a.answer), materialText].filter((x) => x.trim()).join('\n\n');
   let lastStoryRead: { text: string; findings: NonNullable<DirectRecord['story']>['added'] | null } | undefined;
+  // THE STORY IS READ ONCE PER PARAGRAPH. The review changes about a tenth of the draft's words, and the delivered
+  // piece was read whole again (a study of 12 Dec 2026: two reads a piece, a fifth of its cost). A paragraph the draft's
+  // reading already read keeps what was found in it; only the paragraphs that changed since are read.
+  let storyReread: { changed: number; of: number } | null = null;
+  const parasOf = (t: string): string[] => t.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const readStory = async (text: string) => {
     if (lastStoryRead?.text === text) return lastStoryRead.findings ?? null;
+    const before = lastStoryRead?.findings ? lastStoryRead : null;
+    const read = new Set(before ? parasOf(before.text) : []);
+    const all = parasOf(text); const changed = all.filter((p) => !read.has(p)); const same = all.filter((p) => read.has(p));
+    const kept = before ? (before.findings ?? []).filter((f) => same.some((p) => p.includes(f.sentence))) : [];
+    if (before) storyReread = { changed: changed.length, of: all.length };
+    if (before && !changed.length) { lastStoryRead = { text, findings: kept }; return kept; }
     const meter: Budget = { spentUsd: 0, capUsd: 0.3, maxCalls: 1 };
-    const d = await readContext(STRENGTH_READ, { piece: text, given: evidence }, claimReaderClient(), claimReaderModel(), meter, 'other');
-    const findings = d.by === 'model' ? d.value.found.map(({ sentence, says }) => ({ sentence, says })) : null;
+    const d = await readContext(STRENGTH_READ, { piece: before ? changed.join('\n\n') : text, given: evidence }, claimReaderClient(), claimReaderModel(), meter, 'other');
+    const findings = d.by === 'model' ? [...kept, ...d.value.found.map(({ sentence, says }) => ({ sentence, says }))].slice(0, STRENGTH_MAX) : null;
     lastStoryRead = { text, findings };
     return findings;
   };
@@ -879,7 +890,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     // only a reading of the delivered piece says what it carries: a draft's reading kept in its place says nothing
     const read = at >= 0 && style?.on === 'piece' ? style.found.find((f) => f.id === `a${at + 1}`) : undefined;
     return { asked, answered, ...(ownStory && !answered ? { source: 'stated' as const } : {}), passed: (asking.passed ?? []).includes('record') || Boolean(asking.storySkipped), ...(asking.followUp ? { followUp: true as const } : {}),
-      present: ownStory ? read?.held ?? null : false, ...(read?.quote ? { quote: read.quote } : {}), ...(added ? { added } : {}), ...(ownStory ? { strength: strength ?? 'off' } : {}) };
+      present: ownStory ? read?.held ?? null : false, ...(read?.quote ? { quote: read.quote } : {}), ...(added ? { added } : {}), ...(ownStory ? { strength: strength ?? 'off' } : {}), ...(storyReread ? { reread: storyReread } : {}) };
   };
   const direct = (): DirectRecord => { const story = storyOf(); return { version: DIRECT_VERSION, asked: c.asked, from: catalogue.length, inference: inferenceTrace().slice(traceFrom), limits: inferenceLimits(),
     pieces: shown.map((p) => ({ id: p.id, title: titleOf(p.text), kept: p.kept })),

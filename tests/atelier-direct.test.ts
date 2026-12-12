@@ -689,7 +689,7 @@ describe('a run through the binary, written the direct way', () => {
     const m0 = await mark();
     const carried = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', '--answers', STORY, ...BACKEND()).out);
     expect((carried.direct as unknown as { story: unknown }).story).toEqual({ asked: true, answered: true, passed: false, present: true, quote: 'That is the whole trade.', strength: 'read',
-      added: [{ sentence: 'I ran both for a week on the same notes.', says: 'for a week' }] });
+      added: [{ sentence: 'I ran both for a week on the same notes.', says: 'for a week' }], reread: { changed: 1, of: 2 } });
     // the writer and the review are told the story is theirs as they told it
     const told = await plainSince(m0);
     expect(textOf(told[0])).toContain(STORY_AS_TOLD_NOTE);
@@ -698,6 +698,10 @@ describe('a run through the binary, written the direct way', () => {
     const strength = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger').map(textOf);
     expect(strength).toHaveLength(2);
     expect(strength[0]).toContain('I lost a year of notes when my app shut down in 2023');
+    // the delivered piece is read only where it changed since the draft was read: the title paragraph stood, and is not sent again
+    expect(strength[0]).toContain('<piece>\n# Logseq against Craft');
+    expect(strength[1]).toContain('<piece>\nI ran both for a week on the same notes.');
+    expect(strength[1]).not.toContain('# Logseq against Craft\n\nI ran both');
     // the answer and the habit were each read in a call of their own
     const reads = (await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_style_read').map(textOf);
     expect(reads).toHaveLength(2);
