@@ -62,9 +62,10 @@ export function readings(): string[] {
 // 11 Dec 2026 (owner's go, built as theirs): +109 lines and +23 on verify's side, no new reading: the pieces decide how the piece is built, the draft's build is counted against theirs, the person's words reach the writer whole, the stated length is read from the brief and corrected once.
 // 11 Dec 2026 (owner's go, same day): a reviewed piece that breaks a rule is corrected once on that rule before the first draft is taken; the author's past is written only where they gave it.
 // 11 Dec 2026 (owner's "execute" on the checks plan): +26 lines and +16 on verify's side, no new reading: the rules code counts are read on the draft and said to the review.
+// 12 Dec 2026 (owner's go, "fix everything"): +49 lines and +2 on verify's side, no new reading: a passage standing word for word in three or more of the pieces is counted, the piece-route reading says whether it is of the page, and one that is stays out of what the writer reads.
 const HELD = {
-  'cli/direct.ts': { files: 146, lines: 35115 },
-  'cli/commands/verify.ts': { files: 123, lines: 30752 },
+  'cli/direct.ts': { files: 146, lines: 35164 },
+  'cli/commands/verify.ts': { files: 123, lines: 30754 },
 } as const;
 const READINGS_HELD = 41;
 

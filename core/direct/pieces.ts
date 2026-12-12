@@ -62,6 +62,34 @@ export function withinBudget(pieces: readonly Piece[], order: readonly string[],
   return out;
 }
 
+/**
+ * A PASSAGE THAT STANDS WORD FOR WORD IN SEVERAL OF THE PIECES. Five essays of one author each ended with the same
+ * 60-word note about the author, and every essay written from them ended with it too (ten traced runs, 11 Dec 2026).
+ * Code can count that a passage repeats; whether it is the author's writing (a sign-off, a closing call) or part of the
+ * page the piece was published on is a reading (./route.ts), never decided here.
+ */
+export interface Repeated { readonly id: string; readonly text: string; /** how many of the pieces hold it */ readonly pieces: number }
+/** The fewest words of a passage worth asking about, and the fewest pieces it must stand in. */
+export const REPEATED_WORDS = 15;
+export const REPEATED_PIECES = 3;
+const blocksOf = (text: string): string[] => text.split(/\n\s*\n/).map((b) => b.replace(/\s+/g, ' ').trim()).filter(Boolean);
+
+/** The passages (whole paragraphs) that stand in three or more of the pieces, the most repeated first, six at most. */
+export function repeatedPassages(pieces: readonly Piece[]): Repeated[] {
+  const held = new Map<string, number>();
+  for (const p of pieces) for (const b of new Set(blocksOf(p.text))) if (b.split(' ').length >= REPEATED_WORDS) held.set(b, (held.get(b) ?? 0) + 1);
+  return [...held].filter(([, n]) => n >= REPEATED_PIECES).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).slice(0, 6)
+    .map(([text, n], i) => ({ id: `r${i + 1}`, text, pieces: n }));
+}
+
+/** The piece without the given passages; the paragraphs around them are left as they were. */
+export function withoutPassages(piece: Piece, passages: readonly string[]): Piece {
+  if (!passages.length) return piece;
+  const out = new Set(passages);
+  const kept = piece.text.split(/\n\s*\n/).filter((b) => !out.has(b.replace(/\s+/g, ' ').trim()));
+  return { ...piece, text: kept.join('\n\n').trim() };
+}
+
 const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu;
 const wordsOf = (s: string): string[] => (s.toLowerCase().match(WORD) ?? []).filter((w) => w.length > 2);
 
