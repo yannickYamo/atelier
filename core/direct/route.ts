@@ -12,7 +12,7 @@ import type { Reading } from '../inference/reading.js';
 import type { StandardVersion } from '../state/canonical-state.js';
 import { dimensionOf } from '../taste/dimensions.js';
 import { inOwnerWords } from '../eval/observes.js';
-import { lexicalOrder, titleOf, type Piece } from './pieces.js';
+import { lexicalOrder, titleOf, repeatedPassages, type Piece } from './pieces.js';
 
 export interface RouteInput {
   readonly request: string;
@@ -51,6 +51,11 @@ export interface Route {
    * piece beside it. Read, never matched on words; absent from the floor and where the reading did not say
    */
   readonly draftUse?: 'revise' | 'feedback' | 'fresh';
+  /**
+   * passages standing word for word in several of the pieces (./pieces.ts, `repeatedPassages`) that the reading says
+   * are of the page the pieces were published on, not the author's writing: left out of what the writer is shown
+   */
+  readonly ofThePage?: readonly string[];
 }
 
 /** Asked only with --voice-select, in the user turn, so the reading a default run makes is the one it was. */
@@ -73,7 +78,7 @@ const MATERIAL_CHARS = 2_000;
 
 export const PIECE_ROUTE: Reading<RouteInput, Route> = {
   id: 'piece-route',
-  version: '5',
+  version: '6',
   system: `You choose which of an author's pieces a new piece should be written from.
 
 You are given a request for a new piece and a catalogue of the author's own pieces: each by its id, its title, its
@@ -97,7 +102,12 @@ draft came with it.
 
 If the request, the method or the material says the material's own wording is to be used as written (approved
 messaging, a statement to quote, requirement text to keep word for word), copy those words exactly under
-"keep_wording"; null where nothing says so. Material that is only notes or facts to write from is null.`,
+"keep_wording"; null where nothing says so. Material that is only notes or facts to write from is null.
+
+Where passages are listed as repeated, each stands word for word in several of the pieces. Give under "of_the_page"
+the ids of those that belong to the page a piece was published on and not to the piece: a note about the author, a
+footer, a subscription box, a menu. A passage the author writes into the piece itself (a sign-off, a closing call to
+the reader, a line about their product) is theirs: leave it out of the list. An empty list where none is of the page.`,
   schema: {
     type: 'object',
     properties: {
@@ -106,6 +116,7 @@ messaging, a statement to quote, requirement text to keep word for word), copy t
       length: { type: ['string', 'null'], description: 'the words of the request, or of a brief in the material, stating the length of the new piece, copied exactly; null where neither states one' },
       draft_use: { type: ['string', 'null'], enum: ['revise', 'feedback', 'fresh', null], description: 'what the request does with a draft of the person\'s in the material; null where there is none' },
       keep_wording: { type: ['string', 'null'], description: 'the words of the request, method or material saying the material\'s wording is used as written, copied exactly; null where nothing says so' },
+      of_the_page: { type: 'array', items: { type: 'string' }, description: 'ids of the repeated passages that belong to the page, not to the piece; empty where none' },
       takes: { type: 'string', enum: ['whole', 'voice'], description: 'only when asked: what the new piece takes of the author\'s pieces' },
       takes_quote: { type: ['string', 'null'], description: 'only when asked: the request\'s words that say it takes the voice only' },
     },
@@ -122,7 +133,8 @@ messaging, a statement to quote, requirement text to keep word for word), copy t
       const words = p.text.split(/\s+/).filter(Boolean).length;
       return `<piece id="${p.id}" words="${words}"${p.kept ? ' kept="yes"' : ''}>\nTitle: ${titleOf(p.text)}\n${p.request ? `Request it answered: ${p.request.slice(0, 300)}\n` : ''}Opening: ${body}\n</piece>`;
     });
-    return `<request>\n${x.request}\n</request>\n\n${x.material.trim() ? `<material_opening>\n${x.material.slice(0, MATERIAL_CHARS)}\n</material_opening>\n\n` : ''}${x.method?.trim() ? `<method>\n${x.method.slice(0, MATERIAL_CHARS)}\n</method>\n\n` : ''}<catalogue>\n${entries.join('\n\n')}\n</catalogue>${x.select ? `\n\n${TAKES_ASK}` : ''}`;
+    const repeated = repeatedPassages(x.pieces);
+    return `<request>\n${x.request}\n</request>\n\n${x.material.trim() ? `<material_opening>\n${x.material.slice(0, MATERIAL_CHARS)}\n</material_opening>\n\n` : ''}${x.method?.trim() ? `<method>\n${x.method.slice(0, MATERIAL_CHARS)}\n</method>\n\n` : ''}<catalogue>\n${entries.join('\n\n')}\n</catalogue>${repeated.length ? `\n\n<repeated>\n${repeated.map((r) => `<passage id="${r.id}" in="${r.pieces} of the ${x.pieces.length} pieces">\n${r.text.slice(0, 600)}\n</passage>`).join('\n')}\n</repeated>` : ''}${x.select ? `\n\n${TAKES_ASK}` : ''}`;
   },
   // One piece, or none, leaves nothing to choose.
   // With --voice-select one piece is read too: what the request takes of it is still to say.
@@ -139,6 +151,9 @@ messaging, a statement to quote, requirement text to keep word for word), copy t
     const said = typeof r.length === 'string' ? r.length.trim() : null;
     const flat = (t: string): string => t.toLowerCase().replace(/\s+/g, ' ');
     const length = r.length === null ? null : said && (flat(x.request).includes(flat(said)) || flat(x.material).includes(flat(said))) ? said : undefined;
+    // a passage is left out only where code counted it as repeated and the reading named it
+    const page = Array.isArray((r as { of_the_page?: unknown }).of_the_page) ? ((r as { of_the_page: unknown[] }).of_the_page).filter((id): id is string => typeof id === 'string') : [];
+    const ofThePage = repeatedPassages(x.pieces).filter((p) => page.includes(p.id)).map((p) => p.text);
     const draftUse = r.draft_use === 'revise' || r.draft_use === 'feedback' || r.draft_use === 'fresh' ? r.draft_use : undefined;
     // voice only on the request's own words, found there; anything else is the whole
     const quote = typeof r.takes_quote === 'string' ? r.takes_quote.trim() : '';
@@ -148,7 +163,7 @@ messaging, a statement to quote, requirement text to keep word for word), copy t
     const keep = typeof r.keep_wording === 'string' ? r.keep_wording.trim() : '';
     // three words at least: a stray fragment ("note") is found anywhere and would turn the check of copying off
     const kept = keep.split(/\s+/).length >= 3 && [x.request, x.method ?? '', x.material].some((t) => flat(t).includes(flat(keep)));
-    return { order, kind: typeof r.asks_for === 'string' && r.asks_for.trim() ? r.asks_for.trim().slice(0, 120) : null, ...(length === undefined ? {} : { length }), ...takes, ...(kept ? { keepWording: keep.slice(0, 200) } : {}), ...(draftUse ? { draftUse } : {}) };
+    return { order, kind: typeof r.asks_for === 'string' && r.asks_for.trim() ? r.asks_for.trim().slice(0, 120) : null, ...(length === undefined ? {} : { length }), ...takes, ...(kept ? { keepWording: keep.slice(0, 200) } : {}), ...(ofThePage.length ? { ofThePage } : {}), ...(draftUse ? { draftUse } : {}) };
   },
   floor: (x) => ({ order: lexicalOrder(x.pieces, `${x.request}\n${x.material.slice(0, MATERIAL_CHARS)}`), kind: null }),
 };

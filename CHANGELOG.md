@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A passage that stands word for word in three or more of your pieces (a note about the author under every post, a footer) is no longer written into every new piece. The reading that chooses your pieces says whether it belongs to the page or to your writing; one that belongs to the page is left out of what the writer reads, and the run says so. A sign-off or a closing call you write yourself stays.
 - Your rules that code counts are counted on the draft before the review, at no model call. The review is told which the draft breaks, with what was found, so a broken rule is mended in the review itself. The later correction stays for a piece that breaks one all the same.
 - With no story given, the review is no longer asked to keep "the facts of the author's story" in the same breath as taking out anything told as lived.
 - CI runs once per tree: a push to main whose tree a pull request already passed is not run again. CI runs on Linux only.

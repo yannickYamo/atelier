@@ -34,7 +34,7 @@ import type { RuntimeBinding } from '../core/runtime/binding.js';
 import type { SkillVersion, StandardVersion, DirectRecord, RepairRecord, InvocationSettings, LatitudeLevel, InferredItem } from '../core/state/canonical-state.js';
 import { runOnce, draftMaxTokens, type Written } from '../core/loop/run-once.js';
 import { workField, workRecord } from '../core/loop/work-field.js';
-import { catalogueOf, lexicalOrder, titleOf, withinBudget, buildOf, buildGapNote, PIECE_BUDGET_CHARS, type Piece } from '../core/direct/pieces.js';
+import { catalogueOf, lexicalOrder, titleOf, withinBudget, withoutPassages, buildOf, buildGapNote, PIECE_BUDGET_CHARS, type Piece } from '../core/direct/pieces.js';
 import { PIECE_ROUTE, voiceOnly, type Route } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, lengthAsk, rulesAsk, countedNote, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { sentencesOf } from '../core/observers/text.js';
@@ -567,7 +567,11 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   const c: DirectContext = voiceRun ? { ...given, std: voiceRun.std } : given;
   const takes: DirectRecord['takes'] = select && decided.by === 'model' ? (voiceRun ? { as: 'voice', quote: route.takesQuote ?? '', setAside: voiceRun.setAside } : { as: 'whole' }) : undefined;
   if (voiceRun) c.say(`Written as your own content in the author's voice ("${route.takesQuote}"): ${voiceRun.setAside.length ? `the structure read off their pieces is not held on this run (${voiceRun.setAside.map((r) => r.id).join(', ')})` : 'no rule of structure to set aside'}.`);
-  const shown: Piece[] = withinBudget(catalogue, route.order.length ? route.order : catalogue.map((p) => p.id), numericFlag('--piece-chars', PIECE_BUDGET_CHARS), catalogue.length > 8 ? 5 : Infinity);
+  // PASSAGES OF THE PAGE (core/direct/pieces.ts, `repeatedPassages`): counted by code, named by the reading, left out of what the writer reads, and said
+  const ofThePage = decided.by === 'model' ? route.ofThePage ?? [] : [];
+  const shown: Piece[] = withinBudget(catalogue, route.order.length ? route.order : catalogue.map((p) => p.id), numericFlag('--piece-chars', PIECE_BUDGET_CHARS), catalogue.length > 8 ? 5 : Infinity)
+    .map((p) => withoutPassages(p, ofThePage));
+  for (const t of ofThePage) c.detail(`Left out of the pieces the writer reads, as part of the page and not of the writing: "${t.slice(0, 90)}${t.length > 90 ? '…' : ''}"`);
   const corrections = correctionsOf(kept, EDITS_SHOWN);
   const stable = piecesBlock(shown, shown.length > 1);
   // The author's own rules, in their words: what they stated and required (a ban they wrote), never a rule read off their pieces.
@@ -879,7 +883,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   };
   const direct = (): DirectRecord => { const story = storyOf(); return { version: DIRECT_VERSION, asked: c.asked, from: catalogue.length, inference: inferenceTrace().slice(traceFrom), limits: inferenceLimits(),
     pieces: shown.map((p) => ({ id: p.id, title: titleOf(p.text), kept: p.kept })),
-    route: { by: decided.by, reader: decided.reader, kind: route.kind, ...(decided.why ? { why: decided.why } : {}), ...(route.keepWording ? { keepWording: route.keepWording } : {}) }, effort, review, corrections: corrections.length,
+    route: { by: decided.by, reader: decided.reader, kind: route.kind, ...(decided.why ? { why: decided.why } : {}), ...(route.keepWording ? { keepWording: route.keepWording } : {}), ...(ofThePage.length ? { ofThePage } : {}) }, effort, review, corrections: corrections.length,
     ...(method.trim() ? { method: true } : {}), ...(lengthGuide ? { lengthGuide: { from: lengths[0], to: lengths[lengths.length - 1] } } : {}), ...(said ? { purposeToWriter: true } : {}), questions: { by: asking.by, asked: asking.questions.map((q) => q.id), answered: asking.answers.map((a) => a.id), ...(asking.passed?.length ? { passed: asking.passed } : {}) },
     toldWriter: [asking.note && 'intent', sourceDraft && 'sourceDraft', ownStory && 'storyAsTold', noStory && 'noStory', lengthInstruction && 'requestedLength', voiceRun && 'voiceOnly'].filter((item): item is string => typeof item === 'string' && item.length > 0),
     ...(theirBuild.words && finalText.trim() ? (() => { const b = buildOf([finalText]); const per = (x: { headings: number; words: number }): number => (x.words ? Math.round((x.headings / x.words) * 10_000) / 10 : 0); const share = (x: { short: number; sentences: number }): number => (x.sentences ? Math.round((x.short / x.sentences) * 1000) / 1000 : 0);
