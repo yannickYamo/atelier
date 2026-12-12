@@ -431,8 +431,6 @@ describe('a run through the binary, written the direct way', () => {
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED] } });
     const low = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--json', '--claims', 'pattern', '--effort', 'low', ...BACKEND()).out);
     expect(low.direct?.effort).toBe('low');
-    // an effort asked for the run is the review's too; with none asked the draft is at high and the review at medium (asserted on the default run below)
-    expect((low.direct as unknown as { reviewEffort?: string }).reviewEffort).toBe('low');
     expect(low.direct?.pieces.length).toBe(3);
     const bad = s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--claims', 'pattern', '--effort', 'turbo', ...BACKEND());
     expect(bad.code).not.toBe(0);
@@ -493,7 +491,7 @@ describe('a run through the binary, written the direct way', () => {
     expect([0, 1], r.out).toContain(r.code);
     const j = jsonOf(r.out);
     expect(j.output).toBe(REVIEWED);
-    expect(j.direct).toMatchObject({ version: '1', asked: 'Compare Logseq and Craft for my notes.', from: 3, effort: 'high', reviewEffort: 'medium', review: { ran: true }, corrections: 0 });
+    expect(j.direct).toMatchObject({ version: '1', asked: 'Compare Logseq and Craft for my notes.', from: 3, effort: 'high', review: { ran: true }, corrections: 0 });
     // the first draft is on the record whatever the review and the checks did, so a draft can be read against the piece
     expect(store.getInvocation({ root: s.data, skillName: 'posts' }, j.invocationId)?.repair?.draft).toBe(DRAFT);
     // no reader set up: the shared-words floor chose, said as such, and the comparisons rank above the essay

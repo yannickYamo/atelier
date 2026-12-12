@@ -721,8 +721,6 @@ export interface DirectRecord {
     /** passages repeated across the author's pieces that the reading named as part of the page: left out of what the writer was shown */
     readonly ofThePage?: readonly string[] };
   readonly effort: string;
-  /** the effort the review was written at: medium unless one was asked for the run */
-  readonly reviewEffort?: string;
   /** the range of the author's shown pieces, in words, told to the writer as a guide where the request stated no length */
   readonly lengthGuide?: { readonly from: number; readonly to: number };
   /** the writer was told what the person said the work is, who reads it and what for */

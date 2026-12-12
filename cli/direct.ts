@@ -8,7 +8,7 @@
 //
 //   1. which pieces: a reading of the request against the skill's catalogue (core/direct/route.ts), so a comparison is
 //      written from comparisons and an essay from essays; the person's kept pieces are in the catalogue (`atelier keep`);
-//   2. the draft, written as prose at the effort asked (default high; the review at medium unless one is asked), with no tool forced and no rule served;
+//   2. the draft, written as prose at the effort asked (default high), with no tool forced and no rule served;
 //   3. one self-review with the same pieces, the material and the task, and the person's own earlier corrections;
 //   4. the checks: a rule the person stated and required is shown to the writer in their words, and a sentence of the
 //      reviewed piece that still breaks one is rewritten, that sentence only (`atelier verify --repair`'s repair); the
@@ -544,9 +544,6 @@ export function withDirectLimits<T>(run: () => T): T {
 export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<typeof processSpendByPurpose>, traceFrom: number) {
   const budget: Budget = { spentUsd: 0, capUsd: numericFlag('--cap', 3) };
   const effort = asEffort(flag('--effort'));
-  // THE REVIEW THINKS AT MEDIUM unless an effort is asked: lowered alone it cost 6% and 20% of the time less on five
-  // briefs with the voice level (12 Dec 2026); lowered with the draft, the voice was lost. The draft stays at high.
-  const reviewEffort: Effort = flag('--effort') === undefined ? 'medium' : effort;
   const voice = store.getVoice(given.L);
   const kept = store.getKept(given.L);
   const catalogue = catalogueOf(builtPieces(voice, store.getExemplar(given.L)), kept.filter((k) => !k.correctionOnly).map((k) => ({ text: k.text, request: k.request })));
@@ -738,7 +735,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           length: lengthInstruction ? `The current draft is ${wordsWritten(draft)} words. ${lengthInstruction}` : '',
         });
         const again = await reviewProse(reviewer ? clientAndBinding('target', reviewer).client : c.client,
-          budget, stable, variable, ask, draft, runTokens, reviewEffort);
+          budget, stable, variable, ask, draft, runTokens, effort);
         // A REVIEW RETURNS THE PIECE, REVISED. Asked to change only what needs changing, a reply under half the draft's
         // words is no revision of it (a remark about the draft, a fragment): the draft is delivered, and it is said.
         const [was, now] = [wordsWritten(draft), wordsWritten(again.piece)];
@@ -897,7 +894,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   };
   const direct = (): DirectRecord => { const story = storyOf(); return { version: DIRECT_VERSION, asked: c.asked, from: catalogue.length, inference: inferenceTrace().slice(traceFrom), limits: inferenceLimits(),
     pieces: shown.map((p) => ({ id: p.id, title: titleOf(p.text), kept: p.kept })),
-    route: { by: decided.by, reader: decided.reader, kind: route.kind, ...(decided.why ? { why: decided.why } : {}), ...(route.keepWording ? { keepWording: route.keepWording } : {}), ...(ofThePage.length ? { ofThePage } : {}) }, effort, reviewEffort, review, corrections: corrections.length,
+    route: { by: decided.by, reader: decided.reader, kind: route.kind, ...(decided.why ? { why: decided.why } : {}), ...(route.keepWording ? { keepWording: route.keepWording } : {}), ...(ofThePage.length ? { ofThePage } : {}) }, effort, review, corrections: corrections.length,
     ...(method.trim() ? { method: true } : {}), ...(lengthGuide ? { lengthGuide: { from: lengths[0], to: lengths[lengths.length - 1] } } : {}), ...(said ? { purposeToWriter: true } : {}), questions: { by: asking.by, asked: asking.questions.map((q) => q.id), answered: asking.answers.map((a) => a.id), ...(asking.passed?.length ? { passed: asking.passed } : {}) },
     toldWriter: [asking.note && 'intent', sourceDraft && 'sourceDraft', ownStory && 'storyAsTold', noStory && 'noStory', lengthInstruction && 'requestedLength', voiceRun && 'voiceOnly'].filter((item): item is string => typeof item === 'string' && item.length > 0),
     ...(theirBuild.words && finalText.trim() ? (() => { const b = buildOf([finalText]); const per = (x: { headings: number; words: number }): number => (x.words ? Math.round((x.headings / x.words) * 10_000) / 10 : 0); const share = (x: { short: number; sentences: number }): number => (x.sentences ? Math.round((x.short / x.sentences) * 1000) / 1000 : 0);
