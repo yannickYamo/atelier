@@ -12,6 +12,8 @@ export interface Stronger { readonly sentence: string; readonly says: string; re
 /** `given` is empty where the notes give nothing on it: a reason or an event of the piece's own */
 export interface StrengthReading { readonly found: readonly Stronger[] }
 export const STRENGTH_MAX = 12;
+/** The least given, in characters, for a piece with no story of the author's to be read against it: a bare request gives nothing to hold a piece to. */
+export const GIVEN_MIN_CHARS = 600;
 
 export const STRENGTH_SYSTEM = `You compare one piece of writing with the notes it was written from, as a careful editor who will be blamed for every false alarm. You answer with three lists. Under "found", each sentence of the piece that claims MORE than the notes support, on a point the notes speak to:
 

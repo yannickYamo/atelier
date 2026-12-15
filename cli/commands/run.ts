@@ -210,7 +210,7 @@ export async function run(): Promise<void> {
     // a name or figure nothing given holds is said in the sentence it stands in (the run's list of sentences to check)
     const toCheck = ((result as { toCheck?: readonly unknown[] }).toCheck ?? []).map((x) => (typeof x === 'string' ? x : (x as { sentence?: string }).sentence ?? '')).filter(Boolean);
     const spans = new Map<string, readonly Pick<Span, 'text' | 'why'>[]>([...Object.entries((result as { brokenAt?: Record<string, Span[]> }).brokenAt ?? {}), ['specifics', toCheck.map((text) => ({ text, why: '' }))]]);
-    const direct = result.direct as Pick<DirectRecord, 'method' | 'revision' | 'style' | 'review'> & { story?: StoryFinding } | undefined;
+    const direct = result.direct as Pick<DirectRecord, 'method' | 'revision' | 'style' | 'review' | 'given'> & { story?: StoryFinding } | undefined;
     const length = (result.inferred ?? []).filter((item) => item.kind === 'length').map((item) => `Length: ${item.settled} for ${item.what.replace(/^the request asks for /, '')}.`);
     const method = direct?.revision && direct.method && direct.style?.on === 'piece' && direct.style.by === 'model'
       ? direct.style.found.filter((step) => step.kind === 'step' && step.held === false)
@@ -218,7 +218,7 @@ export async function run(): Promise<void> {
       : [];
     const review = direct?.review;
     const warning = review && !review.ran && review.why?.startsWith('the review could not run') ? ['Review couldn’t finish. This is the first draft.'] : [];
-    const lines = afterPieceLines(card.record, spans, result.invocationId, direct?.story, [...warning, ...length, ...method]);
+    const lines = afterPieceLines(card.record, spans, result.invocationId, direct?.story ?? (direct?.given?.added ? { asked: false, answered: false, passed: false, present: null, added: direct.given.added } : null), [...warning, ...length, ...method]);
     if (!direct) for (const l of lines) console.log(l);
     else if (warning.length) console.log(`${warning[0]} See details: atelier report ${result.invocationId}`);
     else if (lines.length > 1) console.log(lines.join('\n'));

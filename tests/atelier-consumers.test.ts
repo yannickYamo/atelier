@@ -71,7 +71,7 @@ const READINGS: Readonly<Record<string, readonly ['run' | 'build' | 'command' | 
   'piece-route': ['run', 'which of the author\'s pieces the writer is shown (cli/direct.ts)'],
   'editor-questions': ['run', 'what an editor would ask before the draft; only answers reach the writer'],
   'style-read': ['run', 'how the author writes, read on the piece (core/direct/style.ts)'],
-  'strength-read': ['run', 'where the author gave their story: each sentence of the piece that says more than they gave, listed under it (core/direct/strength.ts)'],
+  'strength-read': ['run', 'where the author gave their story, or enough else to hold a piece to: each sentence of the piece that says more than they gave, listed under it (core/direct/strength.ts)'],
   'story-follow-up': ['run', 'at a terminal, whether the author\'s story is too thin to write from, and the one follow-up'],
   'request-latitude': ['run', 'how strictly this request holds the piece, before routing'],
   latitude: ['build', 'how strictly the skill holds output, read at build'],

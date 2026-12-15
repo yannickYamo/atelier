@@ -539,9 +539,13 @@ describe('a run through the binary, written the direct way', () => {
     expect(first.direct?.pieces.length).toBe(1); expect(first.direct?.pieces[0].id).toBe('p3');
     // ids the catalogue does not hold: the floor, and every piece in its order
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_piece_route: { asks_for: 'x', pieces: ['p9'] } } });
-    const floor = jsonOf(s.run('invoke', '--skill', 'posts', 'Write an essay on why I stopped changing tools.', '--json', '--claims', 'pattern', ...BACKEND()).out);
+    const floor = jsonOf(s.run('invoke', '--skill', 'posts', 'Write an essay on why I gave up changing tools.', '--json', '--claims', 'pattern', ...BACKEND()).out);
     expect(floor.direct?.route.by).toBe('floor'); expect(floor.direct?.pieces.length).toBe(3);
     expect(essayId(floor)).toBeDefined();
+    // the first request asked again starts from the same piece: its route is kept, and the reading is not drawn again
+    const again = jsonOf(s.run('invoke', '--skill', 'posts', 'Write an essay on why I stopped changing tools.', '--json', '--claims', 'pattern', ...BACKEND()).out);
+    expect(again.direct?.route).toMatchObject({ by: 'model', kind: 'an essay' });
+    expect(again.direct?.pieces.map((x) => x.id)).toEqual(['p3']);
   }, 180_000);
 
   it('with --voice-select a request for the person\'s own content in the author\'s voice is written as that, and said; without it, nothing changes', async () => {
@@ -718,6 +722,18 @@ describe('a run through the binary, written the direct way', () => {
     const none = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft, with no story.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', ...BACKEND()).out);
     expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(0);
     expect((none.direct as unknown as { story: { added?: unknown } }).story.added).toBeUndefined();
+    // no story, and enough given to hold a piece to: read once, on the delivered piece, never told to the review, listed under it
+    writeFileSync(join(s.proj, 'long.md'), `Notes: Logseq is local-first and free; Craft is paid and syncs through its own cloud.\n${'I use both for client work, and neither has lost a note of mine so far. '.repeat(9)}`);
+    const m2 = await mark();
+    const given = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft from my long notes.', '--with', 'notes=long.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND()).out);
+    expect((given.direct as unknown as { given: unknown }).given).toEqual({ strength: 'read', added: [{ sentence: 'I ran both for a week on the same notes.', says: 'for a week' }] });
+    expect((given.direct as unknown as { story?: unknown }).story).toBeUndefined();
+    const once = (await bodies()).slice(m2).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger').map(textOf);
+    expect(once).toHaveLength(1);
+    expect(once[0]).toContain('<piece>\n# Logseq against Craft\n\nI ran both for a week');
+    for (const t of await plainSince(m2)) expect(textOf(t)).not.toContain('Check these passages against the author');
+    const under = s.run('run', 'Compare Logseq and Craft from my long notes, again.', '--skill', 'posts', '--with', 'notes=long.md', '--claims', 'pattern', '--no-questions', ...BACKEND());
+    expect(under.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
   }, 180_000);
 
   it('a fact only one of the author\'s pieces held is rewritten where it stands to state only what was given', async () => {

@@ -8,11 +8,13 @@ import type * as store from '../core/state/store.js';
 import type * as ReadingModule from '../core/inference/reading.js';
 
 let calls = 0;
+let stubbed: unknown = null;
 vi.mock('../core/inference/reading.js', async (importOriginal) => {
   const real = await importOriginal<typeof ReadingModule>();
   return { ...real, readContext: async (reading: { id: string }, input: unknown, ...rest: unknown[]) => {
     if (reading.id !== 'editor-questions') return (real.readContext as (...a: unknown[]) => unknown)(reading, input, ...rest);
     calls += 1;
+    if (stubbed) return { by: 'model', reader: 'stub', value: stubbed };
     return { by: 'model', reader: 'stub', value: { decisions: [], questions: [{ id: `point-${calls}`, ask: 'What are you saying?', options: ['A', 'B'], default: 'A', about: 'the point' }] } };
   } };
 });
@@ -40,6 +42,21 @@ describe('an answer given once is used on every later run of the same request', 
 
 describe('at a terminal, one prompt per open question; enter takes the suggestion, and is remembered', () => {
   beforeEach(() => { calls = 0; });
+  it('with nothing open, what was understood is still said back, and nothing is asked', async () => {
+    const L: store.StoreLayout = { root: mkdtempSync(join(tmpdir(), 'atelier-intent-')), skillName: 's' };
+    stubbed = { decisions: [{ kind: 'point', stated: 'request', quote: 'Tools die, files stay', question: null }], questions: [] };
+    const out: string[] = []; const prompts: string[] = [];
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation((x) => { out.push(String(x)); return true; });
+    try {
+      const base = { L, asked: 'Write a post: tools die, files stay.', material: [], read: async (p: string) => { prompts.push(p); return ''; }, say: () => undefined };
+      await editorQuestions({ ...base, interactive: true }, '');
+      expect(out.join('')).toBe('\nBefore I write, here is what I have:\n  Point  Tools die, files stay\n');
+      expect(prompts).toEqual([]);
+      out.length = 0;
+      await editorQuestions({ ...base, interactive: false }, '');
+      expect(out).toEqual([]);
+    } finally { write.mockRestore(); stubbed = null; }
+  });
   it('enter takes the suggestion the person saw, as theirs, and the same request does not ask it again', async () => {
     const L: store.StoreLayout = { root: mkdtempSync(join(tmpdir(), 'atelier-intent-')), skillName: 's' };
     const prompts: string[] = [];

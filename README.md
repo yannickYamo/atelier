@@ -82,7 +82,7 @@ The piece is in the voice of your six posts. It uses only figures from your note
 Check: "I am not going to claim the 7 are fine." (not in your notes)
 ```
 
-Your story stays the way you told it. If a sentence says more than you did, it's quoted too:
+Your story and your notes stay the way you gave them. If a sentence says more than you did, it's quoted too:
 
 ```text
 Said more than you told me: "For a month, nobody looked at a red build."
@@ -103,7 +103,7 @@ Atelier handles both. It learns the standard from finished work, so you don't ha
 1. **It reads your pieces.** It looks at what they all have in common: some of it countable (paragraph length, how pieces open, words you never use), some of it not (where you commit, where you hedge, how you close). It shows each habit beside a sentence of yours.
 2. **It asks what only you know.** Your point, what the piece should do, your own story (a mistake, a number you measured, a moment you changed your mind), and who reads it. At most three questions, only the ones your notes leave open. A story too thin to write from gets one follow-up. Give none and it doesn't invent one.
 3. **It writes from your own pieces.** It doesn't write from a description of your style. The writer sees your pieces of that kind whole, plus your notes, your answers and any rules you've stated. Then one review fixes only what you wouldn't write. What sits under every post but isn't your writing, like a note about the author or a subscribe box, stays out of the new piece.
-4. **It reads the piece before you do.** Every name and figure is checked against your notes and answers. A passage lifted from one of your old pieces is caught. Where you gave your story, a sentence that says more than you told is listed. A rule you stated and require is held, and the sentence that breaks it is rewritten.
+4. **It reads the piece before you do.** Every name and figure is checked against your notes and answers. A passage lifted from one of your old pieces is caught. A sentence that says more than you told, in your story or your notes, is listed. A rule you stated and require is held, and the sentence that breaks it is rewritten.
 
 A rule you state stays in your words. No model rewords it later. Everything is recorded: what each piece was written from, what was checked and what was found.
 
@@ -145,7 +145,7 @@ An optimiser changes the prompt until a score goes up. It needs a score, and it 
 A judge gives a draft a 7 out of 10 against its own idea of good, which is everyone's average. Atelier names the sentence and the rule it broke, or the figure that isn't in your notes.
 
 **Does it make things up?**
-It can. Every model can. Atelier doesn't claim to stop that. What it does is catch it: in testing, it caught 46 of 46 planted inventions. It also flagged about one clean draft in five, so a flagged line is something to look at, not a verdict. Its pieces also hold fewer details that aren't in your notes: about a third fewer than pasting with a review. A claim made stronger in true words, like "always" where you said "usually", is listed under the piece where you gave your story. Without a story of yours, it isn't caught yet.
+It can. Every model can. Atelier doesn't claim to stop that. What it does is catch it: in testing, it caught 46 of 46 planted inventions. It also flagged about one clean draft in five, so a flagged line is something to look at, not a verdict. Its pieces also hold fewer details that aren't in your notes: about a third fewer than pasting with a review. A claim made stronger in true words, like "always" where you said "usually", is listed under the piece, whether it stretches your story or your notes. A one-line request with no notes gives it nothing to compare with.
 
 **What does it cost?**
 A piece takes about 3 minutes and $0.40 to $0.50 on Claude, paid to your own model provider. Giving your story is the higher end: it adds the read that holds the piece to what you told. `atelier check` tests your key before anything is spent.
@@ -201,7 +201,7 @@ Atelier does the step those tools assume is already done: it learns what good me
 
 ## Where it's going
 
-Today it writes from your standard, and `atelier verify` already checks anyone's draft against it, a teammate's or an agent's. It has started on whole claims: where you gave your story, a sentence that says more than you told is listed. Next that reaches everything in your notes, so a team can hand it any draft and know what to fix. After that, the same standard can judge which model writes best for you.
+Today it writes from your standard, and `atelier verify` already checks anyone's draft against it, a teammate's or an agent's. It now reads whole claims: a sentence that says more than your story or your notes is listed under the piece. Next that reaches any draft a team hands it, so they know what to fix. After that, the same standard can judge which model writes best for you.
 
 Writing is the first expert it learned, not the last. An expert isn't defined by how their output looks. It's defined by why they decide what they decide: which number they question, what they cut, when they push back. That judgement rarely makes it into the written procedure. Atelier is learning that part.
 
