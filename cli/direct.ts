@@ -19,7 +19,7 @@
 // who chose it, so `atelier report`, `rate`, `fix` and `keep` read it as any other run.
 
 import { STORY_FOLLOW_UP } from '../core/direct/story.js';
-import { STRENGTH_READ, STRENGTH_MAX } from '../core/direct/strength.js';
+import { STRENGTH_READ, STRENGTH_MAX, GIVEN_MIN_CHARS } from '../core/direct/strength.js';
 import { STYLE_READ, STYLE_ANSWERS_MAX, styleGroups, styleItems, answerItems, styleNote, styleLines, type StyleReading } from '../core/direct/style.js';
 import * as store from '../core/state/store.js';
 import { sha } from '../core/state/receipt.js';
@@ -318,10 +318,11 @@ export async function editorQuestions(c: Pick<DirectContext, 'L' | 'asked' | 'ma
   // understood, and only what is open waits for them. Enter takes the suggestion, and it is theirs: they saw it and
   // chose it. Where there is none (the record), enter leaves it to the writer.
   const openNow = questions.filter((q) => !answers.some((a) => a.id === q.id) && !passed.has(q.id));
+  // what was understood is said back with or without an open question: no prompt, no step of its own
+  const brief = c.interactive ? briefLines(decided.value.decisions, answers) : [];
+  if (brief.length) askOut().write(`\n${brief.join('\n')}\n`);
   if (c.interactive && openNow.length) {
     const read = c.read ?? askLine;
-    const brief = briefLines(decided.value.decisions, answers);
-    if (brief.length) askOut().write(`\n${brief.join('\n')}\n`);
     let rest = false;
     for (const q of openNow) {
       const p = questionPrompt(q);
@@ -557,7 +558,12 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   const routeBudget: Budget = { spentUsd: 0, capUsd: 0.1, maxCalls: 1 };
   // the reading is shown the opening of the material: a file named as the draft goes last, so a brief is read first
   const forRoute = [...given.material].sort((a, b) => Number(a.name.trim().toLowerCase() === 'draft') - Number(b.name.trim().toLowerCase() === 'draft')).map((m) => m.text).join('\n\n');
-  const decided = await readContext(PIECE_ROUTE, { request: given.asked, material: forRoute, method, pieces: shortlist, ...(select ? { select } : {}) }, contextReaderClient(), contextReaderModel(), routeBudget, 'other');
+  // THE SAME REQUEST STARTS FROM THE SAME PIECES: a model's route is kept under the hash of all it read, as the editor's reading is
+  const routeInput = { request: given.asked, material: forRoute, method, pieces: shortlist, ...(select ? { select } : {}) };
+  const routeKey = `route:${sha(JSON.stringify([PIECE_ROUTE.version, contextReaderModel(), PIECE_ROUTE.prompt(routeInput)]))}`;
+  const keptRoute = store.getEditorReading(given.L, routeKey) as Awaited<ReturnType<typeof readContext<typeof routeInput, Route>>> | null;
+  const decided = keptRoute?.by === 'model' && Array.isArray(keptRoute.value?.order) ? keptRoute : await readContext(PIECE_ROUTE, routeInput, contextReaderClient(), contextReaderModel(), routeBudget, 'other');
+  if (decided !== keptRoute && decided.by === 'model') store.putEditorReading(given.L, routeKey, decided);
   const route: Route = decided.value;
   const sourceDraft = sourceDraftOf(given.material, decided.by === 'model' ? route.draftUse : undefined);
   const notes = given.material.filter((m) => m !== sourceDraft);
@@ -669,6 +675,9 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   let strength: NonNullable<DirectRecord['story']>['strength'];
   let added: NonNullable<DirectRecord['story']>['added'] | null = null;
   const evidence = [c.asked, ...intent.map((a) => a.answer), materialText].filter((x) => x.trim()).join('\n\n');
+  // WHERE THEY GAVE NO STORY, WHAT THEY GAVE IS HELD TOO: the same reading, once, on the delivered piece, listed under it.
+  // Never told to the review: its writer was not told to add nothing, and a review handed the list cut the piece down.
+  const readGiven = !ownStory && evidence.length >= GIVEN_MIN_CHARS;
   let lastStoryRead: { text: string; findings: NonNullable<DirectRecord['story']>['added'] | null } | undefined;
   // THE STORY IS READ ONCE PER PARAGRAPH. The review changes about a tenth of the draft's words, and the delivered
   // piece was read whole again (a study of 12 Dec 2026: two reads a piece, a fifth of its cost). A paragraph the draft's
@@ -857,6 +866,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     repaired = violatedBefore.filter((id) => !violated.includes(id));
     // read on the piece as delivered, after the sentences that broke a rule were rewritten, said beside it. With
     // --style-review the first draft was read too: the record keeps both, so what the review fixed is shown.
+    const storyRead = (ownStory || readGiven) && !argv.includes('--no-style') ? readStory(output) : null;
     if (styleOn && (!style || style.on === 'draft')) {
       const first = style;
       const sameText = first && output === draft;
@@ -870,8 +880,8 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           draft: first.found.map((f) => ({ id: f.id, held: f.held })) };
       }
     }
-    if (ownStory && !argv.includes('--no-style')) {
-      const reading = await readStory(output);
+    if (storyRead) {
+      const reading = await storyRead;
       strength = reading === null ? 'unavailable' : 'read';
       added = reading;
     }
@@ -902,7 +912,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     ...(sourceDraft ? { revision: { source: sourceDraft.name, ...revisionRetention(sourceDraft.text, finalText) } } : {}),
     ...(lengthTarget ? { requestedLength: { asked: lengthTarget.raw, min: low, max: high,
       words: wordsWritten(finalText), met: lengthDistance(wordsWritten(finalText)) === 0 } } : {}),
-    ...(story ? { story } : {}),
+    ...(story ? { story } : {}), ...(readGiven && strength ? { given: { strength, ...(added ? { added } : {}) } } : {}),
     ...(style ? { style } : {}), ...(drift ? { drift } : {}), ...(takes ? { takes } : {}), ...(grounded ? { grounded } : {}), ...(hashtags ? { hashtags } : {}) }; };
   // HOW TYPICAL OF THE AUTHOR THE PIECE IS (core/fidelity): read on the delivered text against the profile the build
   // installed, for the evaluation's panel. Descriptive only: nothing on this path steers by it, so no release is credited.

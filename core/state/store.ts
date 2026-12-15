@@ -427,7 +427,8 @@ export function addTold(l: StoreLayout, told: readonly { id: string; ask: string
  * THE EDITOR'S READING, KEPT BY WHAT IT READ (core/direct/questions.ts). A reading drawn again on the same request,
  * material, method and answers can word its questions differently, or find a point stated one time and missing the next:
  * the same notes gave different questions on three runs. A reading a model gave is kept under the hash of its input, so
- * the same input asks the same questions; anything changed in the input is read again. The last 20 are kept.
+ * the same input asks the same questions; anything changed in the input is read again. The route reading (cli/direct.ts) is kept
+ * here too, under its own keys. The last 40 are kept.
  */
 export function getEditorReading(l: StoreLayout, key: string): unknown {
   const p = join(dirs(l).base, 'editor-readings.json');
@@ -438,7 +439,7 @@ export function putEditorReading(l: StoreLayout, key: string, value: unknown): v
   const p = join(dirs(l).base, 'editor-readings.json');
   let kept: Record<string, unknown> = {};
   try { if (existsSync(p)) kept = readJson<Record<string, unknown>>(p, { what: 'the editor readings kept' }); } catch { kept = {}; }
-  const next = Object.entries({ ...Object.fromEntries(Object.entries(kept).filter(([k]) => k !== key)), [key]: value }).slice(-20);
+  const next = Object.entries({ ...Object.fromEntries(Object.entries(kept).filter(([k]) => k !== key)), [key]: value }).slice(-40);
   mkdirSync(dirs(l).base, { recursive: true });
   writeAtomic(p, JSON.stringify(Object.fromEntries(next), null, 1));
 }
