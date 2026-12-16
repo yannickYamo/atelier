@@ -751,6 +751,8 @@ export interface DirectRecord {
     readonly added?: readonly { readonly sentence: string; readonly says: string }[]; readonly strength?: 'read' | 'unavailable' | 'off';
     /** the delivered piece's story reading read only the paragraphs changed since the draft's: how many, of how many */
     readonly reread?: { readonly changed: number; readonly of: number } };
+  /** how many fact lines long prose notes were given to the writer as (core/direct/facts.ts); absent where the notes were served as written */
+  readonly notesAsFacts?: number;
   /** where they gave no story: each sentence of the delivered piece that says more than what they gave (the request, their answers, their material) */
   readonly given?: { readonly strength: 'read' | 'unavailable' | 'off'; readonly added?: readonly { readonly sentence: string; readonly says: string }[] };
   /**

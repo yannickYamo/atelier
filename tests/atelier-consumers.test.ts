@@ -71,6 +71,7 @@ const READINGS: Readonly<Record<string, readonly ['run' | 'build' | 'command' | 
   'piece-route': ['run', 'which of the author\'s pieces the writer is shown (cli/direct.ts)'],
   'editor-questions': ['run', 'what an editor would ask before the draft; only answers reach the writer'],
   'style-read': ['run', 'how the author writes, read on the piece (core/direct/style.ts)'],
+  'notes-as-facts': ['run', 'long notes written as prose, given to the writer as the facts they hold; every check still reads the notes as written (core/direct/facts.ts)'],
   'strength-read': ['run', 'where the author gave their story, or enough else to hold a piece to: each sentence of the piece that says more than they gave, listed under it (core/direct/strength.ts)'],
   'story-follow-up': ['run', 'at a terminal, whether the author\'s story is too thin to write from, and the one follow-up'],
   'request-latitude': ['run', 'how strictly this request holds the piece, before routing'],
@@ -101,7 +102,7 @@ const READINGS: Readonly<Record<string, readonly ['run' | 'build' | 'command' | 
 /** Every model call the default run may make, by the tool it answers with, and what reads its answer. */
 const RUN_CALLS: Readonly<Record<string, string>> = {
   emit_piece: 'the draft', emit_review: 'the one self-review', emit_piece_route: 'piece-route', emit_style_read: 'style-read',
-  emit_editor_questions: 'editor-questions', emit_story_follow_up: 'story-follow-up', emit_stronger: 'strength-read', emit_request_latitude: 'request-latitude', emit_specifics: 'the specifics listed beside the piece',
+  emit_editor_questions: 'editor-questions', emit_story_follow_up: 'story-follow-up', emit_stronger: 'strength-read', emit_facts: 'notes-as-facts', emit_request_latitude: 'request-latitude', emit_specifics: 'the specifics listed beside the piece',
 };
 
 /** The readings declared in the source, by id: a parser of the code's form (a declaration and its id field). */

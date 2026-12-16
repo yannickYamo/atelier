@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Notes you wrote as finished paragraphs no longer turn into the piece's sentences. Long notes reach the writer as the facts they hold, one a line, with every figure kept; your file is unchanged and the piece is still checked against it. Where a stretch is copied all the same, the sentence says the point again from its fact instead of swapping in synonyms, and the review is no longer asked to reword the piece for it.
+- "Isn't X, it's Y" is held to your own rate on every skill, also one built with a method, and the writer is told your rate before it writes.
 - A piece is held to everything you gave, not only your story. With no story of yours and enough else given (notes, a draft, answers, a long request), the delivered piece is read once and each sentence that says more than you gave is listed under it: `Said more than you told me: "…"`. The record carries them as `direct.given`. Nothing is changed in the piece for it.
 - The same request starts from the same pieces of yours. The reading that chooses them is kept with what it read, so a second run of one request and notes is written from the same examples in the same order; anything changed is read again.
 - At a terminal, what Atelier understood (your point, goal, story, reader) is shown before it writes, also when it has nothing to ask.

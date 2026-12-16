@@ -166,7 +166,10 @@ with no plan says why on its record.
 **Notes written as sentences are points.** Where your bound material holds finished sentences, the run says so once and
 serves it to the writer as points to write from. The work is read for the stretches it copies from the material: every
 run of 5 words or more is on the record (`copied`), and one of 8 words or more is rewritten in the writer's own words
-like any listed finding. It never blocks the work.
+like any listed finding: the point is said again from its fact, never reworded with synonyms, and the self-review is not
+asked to mend it. It never blocks the work. Notes of 300 words or more written this way reach the writer as the facts they
+hold, one a line, every figure kept (`direct.notesAsFacts` counts the lines); your file is unchanged, and the piece is
+checked against it as written.
 
 **The length the request asks for is a rule of the run.** Outside its range after repair, the piece is written again once
 toward it, and that draft is kept only if it lands inside and breaks nothing that could hold the work. The record says the

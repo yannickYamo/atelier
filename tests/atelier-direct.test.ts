@@ -736,6 +736,33 @@ describe('a run through the binary, written the direct way', () => {
     expect(under.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
   }, 180_000);
 
+  it('long notes written as prose reach the writer as their facts; copying is never the review\'s; the author\'s rate of "isn\'t X, it\'s Y" is told to the writer', async () => {
+    await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
+    // pieces long enough for a rate to be counted on them (150 words and more)
+    const long = (t: string): string => `${t}\n${t.split('\n').slice(1).join('\n').repeat(3)}`;
+    const s = seed({ ...FILES, 'posts/compare-1.md': long(COMPARE(1)), 'posts/compare-2.md': long(COMPARE(2)), 'posts/essay.md': long(ESSAY) }, { ATELIER_CONTEXT_READER: 'scripted' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    const prose = Array.from({ length: 30 }, (_, i) => `Logseq kept every one of my ${i + 1} notebooks local and free, while Craft charged for syncing them through its own cloud.`).join(' ');
+    writeFileSync(join(s.proj, 'prose.md'), prose);
+    const lines = Array.from({ length: 30 }, (_, i) => `Logseq: notebook ${i + 1} kept local, free; Craft: paid sync through own cloud`);
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_facts: { lines } } });
+    const m0 = await mark();
+    const out = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft from my notes.', '--with', 'notes=prose.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND()).out);
+    expect((out.direct as unknown as { notesAsFacts?: number }).notesAsFacts).toBe(30);
+    const [draft, review] = (await plainSince(m0)).map(textOf);
+    // the writer reads the facts, never the notes' sentences
+    expect(draft).toContain('Logseq: notebook 1 kept local, free; Craft: paid sync through own cloud');
+    expect(draft).not.toContain('kept every one of my 1 notebooks local and free');
+    // the rate of the contrastive verdict is among the rules the writer reads, before the draft
+    expect(draft).toMatch(/<rules>[\s\S]*contrastive verdicts[\s\S]*<\/rules>/);
+    // the review is never handed the copied stretches
+    expect(review).not.toContain('copied from the material');
+    // the same notes on the next run are the same lines, read once
+    const m1 = await mark();
+    s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft from my notes, again.', '--with', 'notes=prose.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND());
+    expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_facts')).toHaveLength(0);
+  }, 180_000);
+
   it('a fact only one of the author\'s pieces held is rewritten where it stands to state only what was given', async () => {
     await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
     // one of the author's pieces names a file of its own case

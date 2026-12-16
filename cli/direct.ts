@@ -41,7 +41,9 @@ import { sentencesOf } from '../core/observers/text.js';
 import { correctionsOf } from '../core/direct/kept.js';
 import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, ALSO_ID, NO_STORY_NOTE, STORY_AS_TOLD_NOTE, editorNote, askOf, storyMissing, storyGiven, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
 import { cardLine, cardSaid, type PurposeCard } from '../core/direct/card.js';
-import { writtenAsSentences, copiedRecord } from '../core/loop/material-points.js';
+import { writtenAsSentences, copiedRecord, finishedSentences } from '../core/loop/material-points.js';
+import { NOTES_AS_FACTS } from '../core/direct/facts.js';
+import { COPIED_LINE } from '../core/loop/run-repair.js';
 import { readAnswers, pickedOption, materialShown, type Question } from '../core/loop/questions.js';
 import { JUST_WRITE, questionsJson } from './prewrite.js';
 import { createInterface } from 'node:readline/promises';
@@ -581,7 +583,10 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   const corrections = correctionsOf(kept, EDITS_SHOWN);
   const stable = piecesBlock(shown, shown.length > 1);
   // The author's own rules, in their words: what they stated and required (a ban they wrote), never a rule read off their pieces.
-  const rules = planFor(c.std).rules.filter((r) => r.stated && r.role !== 'HABIT').map((r) => r.statement);
+  // And the one cap read off their pieces the writer is told too: how rarely they write "isn't X, it's Y". Mended after the
+  // draft, it was mended by rewording every sentence; told before it, the writer met it unaided (a field run of 16 Dec).
+  const verdictCap = new Set(c.std.requirements.filter((r) => ((r.measurement?.params.pattern as readonly string[] | undefined) ?? []).includes('CONTRAST_VERDICT')).map((r) => r.requirementId));
+  const rules = planFor(c.std).rules.filter((r) => (r.stated && r.role !== 'HABIT') || verdictCap.has(r.id)).map((r) => r.statement);
   // The author's method, whole and in their words, where the skill has one: what they wrote down is theirs, like their pieces.
   // which habits stand is the build's count over the pieces where it made one (core/compiler/moves.ts): the profile the
   // version's receipt names; with none, the reading's own word for how often
@@ -605,12 +610,28 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   // unless the person said its wording is kept (approved lines, requirement text): then it is used as written, said
   const asPoints = writtenAsSentences(notes) && !route.keepWording;
   if (route.keepWording && writtenAsSentences(c.material)) c.detail(`The material's wording is kept as written ("${route.keepWording}").`);
+  // LONG PROSE NOTES REACH THE WRITER AS THEIR FACTS (core/direct/facts.ts); every check still reads the notes as written
+  let facts = 0;
+  const asFacts = asPoints ? await Promise.all(notes.map(async (m) => {
+    if (finishedSentences(m.text) < 2) return m;
+    const key = `facts:${sha(JSON.stringify([NOTES_AS_FACTS.version, evidenceReaderModel(), m.text]))}`;
+    const kept = store.getEditorReading(c.L, key) as { lines?: unknown } | null;
+    const lines = Array.isArray(kept?.lines) ? kept.lines as string[] : await (async () => {
+      const d = await readContext(NOTES_AS_FACTS, m, evidenceReaderClient(), evidenceReaderModel(), { spentUsd: 0, capUsd: 0.3, maxCalls: 1 }, 'other');
+      if (d.by === 'model' && d.value.lines) store.putEditorReading(c.L, key, { lines: d.value.lines });
+      return d.value.lines;
+    })();
+    if (lines) facts += lines.length;
+    return lines ? { ...m, text: lines.join('\n') } : m;
+  })) : notes;
+  const factLines = facts;
+  if (factLines) c.detail(`Your notes are written as finished sentences: the writer was given the ${factLines} facts in them, one a line, every figure kept. Your file is unchanged, and the piece is checked against it as written.`);
   // asked for their story and given none: the writer is told to make the point without one of its own making
   const intent = [...asking.answers, ...(asking.stated ?? [])];
   const noStory = storyMissing(asking.questions, intent);
   // given their story: told as they told it, nothing added to what happened
   const ownStory = storyGiven(intent);
-  const variable = taskBlock({ intent: asking.note, material: notes, ...(sourceDraft ? { draft: sourceDraft.text } : {}), points: asPoints && process.env.ATELIER_QUOTES_TO_WRITER === '1' ? 'quotes' : asPoints, task: c.asked, rules, method, settled: [said, voiceRun ? VOICE_ONLY_NOTE : '', lengthInstruction || lengthGuide, noStory ? NO_STORY_NOTE : '', ownStory ? STORY_AS_TOLD_NOTE : ''].filter((x) => x.trim()).join('\n\n') });
+  const variable = taskBlock({ intent: asking.note, material: asFacts, ...(sourceDraft ? { draft: sourceDraft.text } : {}), points: asPoints && process.env.ATELIER_QUOTES_TO_WRITER === '1' ? 'quotes' : asPoints, task: c.asked, rules, method, settled: [said, voiceRun ? VOICE_ONLY_NOTE : '', lengthInstruction || lengthGuide, noStory ? NO_STORY_NOTE : '', ownStory ? STORY_AS_TOLD_NOTE : ''].filter((x) => x.trim()).join('\n\n') });
   c.detail(`Written from ${shown.length} of ${catalogue.length} piece(s) of the author's${route.kind ? `, as ${route.kind}` : ''} (${decided.by === 'model' ? 'chosen by a reading of the request' : `chosen by shared words: ${decided.why ?? 'no reading'}`}): ${shown.map((p) => titleOf(p.text)).join('; ')}.`);
 
   // HOW THE AUTHOR WRITES, read on the text after the draft (core/direct/style.ts): the habits the build read from their
@@ -732,14 +753,15 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
         let rulesNote = '';
         try {
           const onDraft = await checkDraftAsync(c.name, c.std, draft, { ...checks, guardClaims: false });
-          const counted = onDraft.checked.filter((x) => acts(x) && !x.requirementId.startsWith('UNSOURCED'));
+          // a stretch copied from the notes is not the review's: told to it, the review reworded the whole piece into synonyms
+          const counted = onDraft.checked.filter((x) => acts(x) && !x.requirementId.startsWith('UNSOURCED') && x.requirementId !== COPIED_LINE);
           const brokenNow = counted.filter((x) => x.result.verdict === 'VIOLATED').map((x) => ({ rule: x.statement, found: x.result.detail }));
           const heldNow = counted.filter((x) => x.result.verdict === 'MET').map((x) => x.statement);
           rulesNote = countedNote(brokenNow);
           countedTold = { broken: brokenNow.length, held: heldNow.length };
         } catch { /* the review runs without the counts, as before */ }
         const ask = reviewAsk(draft, {
-          material: notes, edits: corrections, rules, method, style: [rulesNote, buildNote, styleNoteNow, storyNote].filter(Boolean).join('\n\n'),
+          material: asFacts, edits: corrections, rules, method, style: [rulesNote, buildNote, styleNoteNow, storyNote].filter(Boolean).join('\n\n'),
           answered: asking.answers.length > 0, noStory, storyGiven: ownStory, revision: Boolean(sourceDraft),
           length: lengthInstruction ? `The current draft is ${wordsWritten(draft)} words. ${lengthInstruction}` : '',
         });
@@ -912,7 +934,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     ...(sourceDraft ? { revision: { source: sourceDraft.name, ...revisionRetention(sourceDraft.text, finalText) } } : {}),
     ...(lengthTarget ? { requestedLength: { asked: lengthTarget.raw, min: low, max: high,
       words: wordsWritten(finalText), met: lengthDistance(wordsWritten(finalText)) === 0 } } : {}),
-    ...(story ? { story } : {}), ...(readGiven && strength ? { given: { strength, ...(added ? { added } : {}) } } : {}),
+    ...(factLines ? { notesAsFacts: factLines } : {}), ...(story ? { story } : {}), ...(readGiven && strength ? { given: { strength, ...(added ? { added } : {}) } } : {}),
     ...(style ? { style } : {}), ...(drift ? { drift } : {}), ...(takes ? { takes } : {}), ...(grounded ? { grounded } : {}), ...(hashtags ? { hashtags } : {}) }; };
   // HOW TYPICAL OF THE AUTHOR THE PIECE IS (core/fidelity): read on the delivered text against the profile the build
   // installed, for the evaluation's panel. Descriptive only: nothing on this path steers by it, so no release is credited.
