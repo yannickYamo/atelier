@@ -117,19 +117,25 @@ export function lexicalOrder(pieces: readonly Piece[], request: string): string[
  * ours: the author's own rate is the only bar (a study of 11 Dec: pieces carried 2.5 more headings per 1,000 words and
  * 6 points more short sentences than their authors', and the readers named exactly that).
  */
-export interface Build { readonly words: number; readonly headings: number; readonly sentences: number; readonly short: number }
+export interface Build { readonly words: number; readonly headings: number; readonly sentences: number; readonly short: number;
+  /** sentences of LONG_SENTENCE_WORDS or more; and, of the texts with ten sentences or more, the highest share of short and of long ones */
+  readonly long: number; readonly shortTop: number; readonly longTop: number }
 export const SHORT_SENTENCE_WORDS = 6;
+export const LONG_SENTENCE_WORDS = 30;
 export function buildOf(texts: readonly string[]): Build {
-  let words = 0; let headings = 0; let sentences = 0; let short = 0;
+  let words = 0; let headings = 0; let sentences = 0; let short = 0; let long = 0; let shortTop = 0; let longTop = 0;
   for (const raw of texts) {
     // a piece's title is its first heading: no heading of the piece's body
     const text = raw.trim();
     const titled = /^(?:#\s|[^\n]+\n(?:=+|-+)\s*(?:\n|$))/.test(text);
     headings += Math.max(0, headingBlocks(text).length - (titled ? 1 : 0));
     words += proseWordsOf(text);
-    for (const s of proseSentencesOf(text)) { sentences += 1; if (s.words <= SHORT_SENTENCE_WORDS) short += 1; }
+    const ss = proseSentencesOf(text);
+    const [sh, lo] = [ss.filter((s) => s.words <= SHORT_SENTENCE_WORDS).length, ss.filter((s) => s.words >= LONG_SENTENCE_WORDS).length];
+    sentences += ss.length; short += sh; long += lo;
+    if (ss.length >= 10) { shortTop = Math.max(shortTop, sh / ss.length); longTop = Math.max(longTop, lo / ss.length); }
   }
-  return { words, headings, sentences, short };
+  return { words, headings, sentences, short, long, shortTop, longTop };
 }
 
 /** Where the draft is built unlike the author's pieces, in the two counts, said to the review as counts of both; '' where it is not. */
@@ -143,10 +149,16 @@ export function buildGapNote(draft: Build, theirs: Build): string {
       ? `The draft carries ${draft.headings} heading${draft.headings === 1 ? '' : 's'} under its title; the author's pieces above carry none. Take them out and let the paragraphs carry the turns, as theirs do.`
       : `The draft carries ${draft.headings} headings under its title; at the rate of the author's pieces above, a piece of this length carries about ${Math.round(expected)}. Keep only the headings they would.`);
   }
-  // short sentences: beyond the author's own share by four points, and by two sentences at least
-  const [mine, own] = [draft.short / draft.sentences, theirs.short / theirs.sentences];
-  if (mine > own + 0.04 && draft.short - own * draft.sentences >= 2) {
-    out.push(`${draft.short} of the draft's ${draft.sentences} sentences are ${SHORT_SENTENCE_WORDS} words or fewer (${Math.round(mine * 100)}%); in the author's pieces above it is ${Math.round(own * 100)}%. Where a short sentence is there for punch and the author would have written it into the sentence beside it, do that.`);
+  // SENTENCE LENGTH, AT BOTH ENDS. Told only of short sentences, a review joined them with no brake: long ones went from
+  // 6% to 10% and the piece read heavy (a field run of 16 Dec). Each end is said only past the author's own range (the
+  // highest share in any one of their pieces, and four points over their pooled share), with the other end as its limit.
+  const pct = (x: number): number => Math.round(x * 100);
+  const [shortLimit, longLimit] = [Math.max(theirs.shortTop, theirs.short / theirs.sentences + 0.04), Math.max(theirs.longTop, theirs.long / theirs.sentences + 0.04)];
+  const [mineShort, mineLong] = [draft.short / draft.sentences, draft.long / draft.sentences];
+  if (mineShort > shortLimit && draft.short - shortLimit * draft.sentences >= 2) {
+    out.push(`${draft.short} of the draft's ${draft.sentences} sentences are ${SHORT_SENTENCE_WORDS} words or fewer (${pct(mineShort)}%); in the author's pieces above it is at most ${pct(shortLimit)}%. Where a short sentence is there for punch and the author would have written it into the sentence beside it, do that, keeping sentences of ${LONG_SENTENCE_WORDS} words or more at or under ${pct(longLimit)}%.`);
+  } else if (mineLong > longLimit && draft.long - longLimit * draft.sentences >= 2) {
+    out.push(`${draft.long} of the draft's ${draft.sentences} sentences are ${LONG_SENTENCE_WORDS} words or more (${pct(mineLong)}%); in the author's pieces above it is at most ${pct(longLimit)}%. Split those where the author would, at the turn they would, keeping sentences of ${SHORT_SENTENCE_WORDS} words or fewer at or under ${pct(shortLimit)}%.`);
   }
   return out.length ? `How the draft is built, counted against the author's pieces:\n${out.map((l) => `- ${l}`).join('\n')}` : '';
 }

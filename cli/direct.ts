@@ -778,8 +778,12 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           // was thrown away and the first draft shipped unreviewed (2 runs of 21): the review is where the author's
           // habits are fixed. Outside the length, one ask changes the length and nothing else; kept only where it
           // lands nearer and is still the piece.
+          // IT CUTS, NEVER PADS. Asked to reach a length, the model stretched sentences rather than add points: a reviewed
+          // opening ("how you tell it what you want") came back as "how the intent reaches it" (a field run of 16 Dec).
+          // A piece short of the length is delivered as written, and said under it.
           const room = inferenceLimits();
-          if (lengthInstruction && lengthDistance(now) > 0 && (!room || ((room.maxCalls === null || room.maxCalls - room.attempts > 2) && room.capUsd - (processSpentUsd() - c.spentBefore) >= PROSE_ESTIMATE_USD + 0.3))) {
+          const tooLong = high !== null && now > high;
+          if (lengthInstruction && tooLong && lengthDistance(now) > 0 && (!room || ((room.maxCalls === null || room.maxCalls - room.attempts > 2) && room.capUsd - (processSpentUsd() - c.spentBefore) >= PROSE_ESTIMATE_USD + 0.3))) {
             try {
               const fitted = await prose(c.client, budget, stable, variable, lengthAsk(output, now, lengthInstruction), 'low', 'emit_length', runTokens);
               const got = wordsWritten(fitted.piece);
