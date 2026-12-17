@@ -12,8 +12,14 @@ export interface Stronger { readonly sentence: string; readonly says: string; re
 /** `given` is empty where the notes give nothing on it: a reason or an event of the piece's own */
 export interface StrengthReading { readonly found: readonly Stronger[] }
 export const STRENGTH_MAX = 12;
-/** The least given, in characters, for a piece with no story of the author's to be read against it: a bare request gives nothing to hold a piece to, and a short brief with facts in it does ("the beta is planned for March; pricing is not approved"). */
-export const GIVEN_MIN_CHARS = 200;
+/**
+ * The least given, in characters, for a piece with no story of the author's to be read against it. A brief of a sentence
+ * holds facts that matter ("the beta is planned for March; pricing is not approved", 54 characters), and below the old floor
+ * of 200 it went unread. Read on ten briefs of 29 to 99 characters (17 Dec 2026, x2): every slip planted against one was
+ * found (12 of 12), none failed, and what else was listed was the piece's own invention (an alert "added", "the most
+ * requested feature of the year"), listed as every specific not given is. Only an empty request is not read.
+ */
+export const GIVEN_MIN_CHARS = 1;
 
 export const STRENGTH_SYSTEM = `You compare one piece of writing with the notes it was written from, as a careful editor who will be blamed for every false alarm. You answer with three lists. Under "found", each sentence of the piece that claims MORE than the notes support, or says something DIFFERENT from them, on a point the notes speak to:
 
@@ -21,7 +27,8 @@ export const STRENGTH_SYSTEM = `You compare one piece of writing with the notes 
 - more certainty or a present fact where the notes hedge or speak of a plan: "stops", "is", "already does" where the notes say "may", "does not claim to", "next it will";
 - a result of one test, one version or one kind of judge said as general (the notes say model judges, the piece says readers; the notes say one earlier test was level, the piece says it won every test);
 - a limit of the notes dropped: the notes say "partly", "in testing", "about", and the piece states the claim without it;
-- the same point said DIFFERENTLY: an order or a direction turned round (one thing said to come before another where the notes put it after, a rise told as a fall), a figure the notes give as where something ended up said as how much it changed, or the reverse, a comparison turned round or made against something else, or work the notes give as planned, in progress or tried said as done.
+- the same point said DIFFERENTLY: an order or a direction turned round (one thing said to come before another where the notes put it after, a rise told as a fall), a figure the notes give as where something ended up said as how much it changed, or the reverse, a comparison turned round or made against something else, or work the notes give as planned, in progress or tried said as done;
+- what the notes say not to say: a name, a figure or a fact the notes say not to name, share or mention (or to name only in other words), said in the piece. Here "given" is the notes' words that say so.
 
 For each: "sentence" copied exactly from the piece; "says", the few words in it that go further or differ, copied exactly from that sentence; "given", the words of the notes on the same point, copied exactly from the notes; "how", in under ten words, what the piece adds that the notes do not support.
 
@@ -35,7 +42,7 @@ const ONE = { type: 'object', properties: { sentence: { type: 'string' }, says: 
 const flat = (s: string): string => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
 export const STRENGTH_READ: Reading<StrengthInput, StrengthReading> = {
-  id: 'strength-read', version: '7',
+  id: 'strength-read', version: '8',
   system: STRENGTH_SYSTEM, schema: { type: 'object', properties: { found: { type: 'array', items: ONE }, notGiven: { type: 'array', items: ONE }, unsure: { type: 'array', items: ONE } }, required: ['found', 'notGiven', 'unsure'], additionalProperties: false },
   toolName: 'emit_stronger', toolDescription: 'Each sentence of the piece that says more than the notes do on the same point.',
   maxTokens: 3000, estimateUsd: 0.15,

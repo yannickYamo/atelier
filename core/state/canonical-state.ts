@@ -760,6 +760,8 @@ export interface DirectRecord {
   readonly notesAsFacts?: number;
   /** sentences the claim reading found saying more than, or other than, what was given, each rewritten from it and kept only where the reading then found nothing (core/direct/mend.ts) */
   readonly mended?: readonly { readonly sentence: string; readonly as: string }[];
+  /** a draft or review that stopped at its token limit and was written once more with more room (cli/direct.ts roomy): the limit, what it wrote, how long, the limit sent again */
+  readonly cutShort?: readonly { readonly stage: 'draft' | 'review'; readonly limit: number; readonly outputTokens: number | null; readonly ms: number; readonly again: number }[];
   /** where they gave no story: each sentence of the delivered piece that says more than what they gave (the request, their answers, their material) */
   readonly given?: { readonly strength: 'read' | 'unavailable' | 'off'; readonly added?: readonly { readonly sentence: string; readonly says: string }[] };
   /**

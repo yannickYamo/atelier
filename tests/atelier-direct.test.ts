@@ -10,6 +10,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as store from '../core/state/store.js';
+import { getEval } from '../core/state/eval-store.js';
 import { catalogueOf, withinBudget, lexicalOrder, titleOf } from '../core/direct/pieces.js';
 import { PIECE_ROUTE, voiceOnly } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, reviewAsk, rulesBlock, EDITS_SHOWN, RULES_SHOWN, DIRECT_POINTS_NOTE, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
@@ -336,6 +337,46 @@ describe('a run through the binary, written the direct way', () => {
     expect(j.output).toBe(REVIEWED);
     expect(j.direct?.review).toEqual({ ran: false, why: 'its reply was not the piece (3 words against the draft\'s 32)' });
   }, 120_000);
+  it('a draft cut off at its token limit is written once more with twice the room, and the stop is on the record; a second stop ends the run with what it spent', async () => {
+    const s = await built();
+    const ask = 'Compare Logseq and Craft for my notes in about 300 words.';
+    let from = await mark();
+    await setBackend({ cutNext: { __plain: 1 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const j = jsonOf(s.run('invoke', '--skill', 'posts', ask, '--with', 'notes=notes.md', '--json', ...BACKEND()).out) as Out & { direct: { cutShort: { stage: string; limit: number; again: number }[] } };
+    expect(j.output).toBe(REVIEWED);
+    const sent = (await plainSince(from)).map((b) => b.max_tokens);
+    // the cut draft, the draft again at twice its limit, then the review
+    expect(sent[1]).toBe(sent[0]! * 2);
+    expect(j.direct.cutShort).toEqual([expect.objectContaining({ stage: 'draft', limit: sent[0], again: sent[1] })]);
+    // the stopped call is paid for and counted: three prose calls on the run's ledger
+    expect(getEval({ root: s.data, skillName: 'posts' }, j.invocationId)?.spend?.find((l) => l.purpose === 'writing')?.calls).toBe(3);
+    // stopped twice: the run ends, says so, and says what it spent
+    from = await mark();
+    await setBackend({ cutNext: { __plain: 2 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const twice = s.run('invoke', '--skill', 'posts', ask, '--with', 'notes=notes.md', '--json', ...BACKEND());
+    expect(twice.code).not.toBe(0);
+    expect(twice.out).toMatch(/stopped at the \d+-token limit/);
+    // the record of a run that stopped says what it spent and how long it ran
+    const head = JSON.parse(twice.out.slice(0, twice.out.indexOf('\n'))) as { state: string; costUsd: number; durationMs: number };
+    expect(head).toMatchObject({ state: 'ERROR', costUsd: expect.any(Number), durationMs: expect.any(Number) });
+    expect((await plainSince(from)).length).toBe(2);
+  }, 180_000);
+  it('a draft cut off under a limit the person set is written again within it, at low effort; a limit on the run\'s calls or spend is not passed to write it again', async () => {
+    const s = await built();
+    let from = await mark();
+    await setBackend({ cutNext: { __plain: 1 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const j = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--max-tokens', '4000', ...BACKEND()).out) as Out & { direct: { cutShort: { limit: number; again: number }[] } };
+    expect((await plainSince(from)).map((b) => b.max_tokens)).toEqual([4000, 4000, 4000]);
+    expect(j.direct.cutShort).toEqual([expect.objectContaining({ limit: 4000, again: 4000 })]);
+    // a limit that admits the cut draft and not a second prose call: the draft is not sent again, and the run stops
+    // (the scripted backend bills nothing, so the run's call limit stands in for its dollar cap: both are held where every call is paid)
+    const before = (await bodies()).slice(from).findIndex((b) => !b.tools?.length);
+    from = await mark();
+    await setBackend({ cutNext: { __plain: 1 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const capped = s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--max-calls', String(before + 1), ...BACKEND());
+    expect(capped.code).not.toBe(0);
+    expect((await plainSince(from)).length).toBe(1);
+  }, 180_000);
   it('an answer belongs to the request and its notes: the same request over other notes is not told it', async () => {
     const s = await built({ ...FILES, 'other.md': 'Notes: Bear is paid and syncs through iCloud; Obsidian is free and local.' });
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR } });
@@ -716,12 +757,14 @@ describe('a run through the binary, written the direct way', () => {
     const lost = s.run('run', 'Compare Logseq and Craft for my notes, again.', '--skill', 'posts', '--with', 'notes=notes.md', '--claims', 'pattern', '--answers', STORY, ...BACKEND());
     expect(lost.out).toContain('Your story didn\'t make it into the piece: atelier fix "use my story about …"');
     expect(lost.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
-    // no story given: nothing is read for what was added
+    // no story given: the story is not read for what was added, and a short brief (a line of notes) is still read once
+    // against what was given, its findings listed apart from the story
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED } });
     const m1 = await mark();
     const none = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft, with no story.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', ...BACKEND()).out);
-    expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(0);
+    expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(1);
     expect((none.direct as unknown as { story: { added?: unknown } }).story.added).toBeUndefined();
+    expect((none.direct as unknown as { given: { strength: string } }).given.strength).toBe('read');
     // no story, and enough given to hold a piece to: read once, on the delivered piece, never told to the review, listed under it
     writeFileSync(join(s.proj, 'long.md'), `Notes: Logseq is local-first and free; Craft is paid and syncs through its own cloud.\n${'I use both for client work, and neither has lost a note of mine so far. '.repeat(9)}`);
     const m2 = await mark();
@@ -742,7 +785,8 @@ describe('a run through the binary, written the direct way', () => {
     expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
     writeFileSync(join(s.proj, 'long.md'), `Notes: Logseq: local-first, no fee. Craft: a subscription, synced by its maker.\n${'I use both for client work, and neither has lost a note of mine so far. '.repeat(9)}`);
     const WEEK = 'I ran both for a week on the same notes.'; const MENDED = 'I ran both on the same notes.';
-    const ADDED = { found: [], notGiven: [{ sentence: WEEK, says: 'for a week', given: '', how: 'made up' }], unsure: [] };
+    // tied to words of the notes: a claim made other than them, so it is mended
+    const ADDED = { found: [{ sentence: WEEK, says: 'for a week', given: 'I use both for client work', how: 'a span the notes do not give' }], notGiven: [], unsure: [] };
     const run = async (reread: unknown, ask: string) => {
       await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_stronger: ADDED, emit_mends: { fixes: [{ sentence: WEEK, as: MENDED }] } }, when: [{ contains: MENDED, answer: reread }] });
       const m = await mark();
@@ -766,6 +810,15 @@ describe('a run through the binary, written the direct way', () => {
     expect(off.j.output).toContain(WEEK);
     expect(off.j.direct.mended).toBeUndefined();
     expect(off.j.direct.given?.added).toEqual([{ sentence: WEEK, says: 'for a week' }]);
+    // a sentence that only adds what nothing given speaks to (a figure of the author's own, "round 2") is not mended toward
+    // notes that say nothing on it: no mend is asked for, it stands as written and stays listed
+    const ROUND = 'I ran both for round 2 of my notes.';
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED.replace(WEEK, ROUND)], emit_stronger: { found: [], notGiven: [{ sentence: ROUND, says: 'for round 2', given: '', how: 'made up' }], unsure: [] }, emit_mends: { fixes: [{ sentence: ROUND, as: 'I ran both on my notes.' }] } } });
+    const m = await mark();
+    const theirs = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft from my long notes, a third time.', '--with', 'notes=long.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND()).out) as unknown as { output: string; direct: { mended?: unknown; given?: { added?: unknown } } };
+    expect((await bodies()).slice(m).some((b) => b.tools?.[0]?.function?.name === 'emit_mends')).toBe(false);
+    expect(theirs.output).toContain(ROUND); expect(theirs.direct.mended).toBeUndefined();
+    expect(theirs.direct.given?.added).toEqual([{ sentence: ROUND, says: 'for round 2' }]);
   }, 180_000);
 
   it('long notes written as prose reach the writer as their facts; copying is never the review\'s; the author\'s rate of "isn\'t X, it\'s Y" is told to the writer', async () => {

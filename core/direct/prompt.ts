@@ -46,6 +46,18 @@ export function rulesBlock(rules: readonly string[] | undefined): string {
 /** The most of the author's method the writer is shown, in characters. */
 export const METHOD_SHOWN = 12_000;
 
+/**
+ * THE AUTHOR'S RULES THE WRITER IS TOLD, in their words: what they stated and required, and the one cap read off their
+ * pieces (`cap`, how rarely they write "isn't X, it's Y"). A step of their method past what the writer is shown of it
+ * (METHOD_SHOWN) is told as a rule too, required or not: cut from the method, it was said nowhere.
+ */
+export function writerRules(plan: readonly { readonly id: string; readonly statement: string; readonly stated: boolean; readonly role: string }[], method: string, cap: ReadonlySet<string>): string[] {
+  const flat = (t: string): string => t.replace(/\s+/g, ' ').trim().toLowerCase();
+  const [all, seen] = [flat(method), flat(method.trim().slice(0, METHOD_SHOWN))];
+  const pastCut = (statement: string): boolean => all.includes(flat(statement)) && !seen.includes(flat(statement));
+  return plan.filter((r) => (r.stated && (r.role !== 'HABIT' || pastCut(r.statement))) || cap.has(r.id)).map((r) => r.statement);
+}
+
 /** WHICH SOURCE DECIDES, SAID ONCE: the method over the pieces, in this prompt and the installed skill alike. */
 export const methodDecides = (voice: 'author' | 'mine'): string => (voice === 'mine' ? 'Where my method and my pieces differ, my method decides.' : 'Where the method and the pieces differ, the method decides.');
 

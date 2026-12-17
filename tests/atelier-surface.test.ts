@@ -68,9 +68,10 @@ export function readings(): string[] {
 // 16 Dec 2026 (the owner's go, first shot): +1 file, +81 lines and +2 on verify's side, and one reading (notes-as-facts). Long notes written as prose reach the writer as their facts; a stretch copied from them is no longer the review's to mend; the author's rate of "isn't X, it's Y" is held on a build with a method too, and told to the writer.
 // 16 Dec 2026 (the owner's go, close-out): +17 lines. Fitting the length only cuts, never pads; sentence length is said at both ends, each with the other as its brake.
 // 16 Dec 2026 (the owner's go, close-out pass 2): +1 file, +103 lines, +8 on verify's side, and one reading (mend-given). What the claim reading finds is mended once from what was given and kept only where the reading then finds nothing; a short brief with facts in it is read too; the record keeps how draft, review and piece read.
+// 17 Dec 2026 (the owner's go, evidence pass): +47 lines and +14 on verify's side, no new reading. A draft cut off at its token limit is written once more with twice the room and the stop is on the record; a run that stops says what it spent; a step of the method past what the writer is shown of it is told as a rule; a brief of any length is read against what was given, what it says not to name included; only a sentence against what was given is mended.
 const HELD = {
-  'cli/direct.ts': { files: 148, lines: 35393 },
-  'cli/commands/verify.ts': { files: 123, lines: 30769 },
+  'cli/direct.ts': { files: 148, lines: 35440 },
+  'cli/commands/verify.ts': { files: 123, lines: 30783 },
 } as const;
 const READINGS_HELD = 43;
 

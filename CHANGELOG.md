@@ -3,7 +3,11 @@
 ## [Unreleased]
 
 - A sentence that says more than you gave, or something different from it, is now corrected before the piece reaches you: it is rewritten once from your notes, and the correction is kept only where it then reads true to them and breaks none of your rules. A sentence whose notes can be read two ways stays as written and is listed under the piece. The record carries what was corrected as `direct.mended`.
-- A short brief with facts in it ("the beta is planned for March; pricing is not approved") is held to them too, not only long notes.
+- A short brief with facts in it ("the beta is planned for March; pricing is not approved") is held to them too, not only long notes, whatever its length.
+- What your notes say not to name, share or mention is held: a sentence that names it anyway is listed under the piece and rewritten from your notes.
+- Only a sentence that goes against what you gave is rewritten: one made stronger than it, other than it, or saying what it says not to. A sentence that only adds something you did not give (a result from one of your own earlier pieces, say) stays as written and is listed for you to check.
+- A draft cut off at its token limit is written once more with twice the room, within any limit or cost cap you set, and the stop is on the record. A run that stops anyway says in its JSON what it had spent and how long it ran.
+- A step of your method past what the writer is shown of a long method reaches the writer as one of your rules.
 - A rule of yours that your method also says is only left out of the writer's rules where the part of the method the writer is shown says it.
 - Notes turned into facts keep every line that says what may be named, what to leave out or how to write.
 - A draft with both too many short sentences and too many long ones is told both. The author's share is said as what they wrote: over all their pieces, and in the one with the most.

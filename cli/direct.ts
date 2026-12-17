@@ -37,7 +37,7 @@ import { runOnce, draftMaxTokens, type Written } from '../core/loop/run-once.js'
 import { workField, workRecord } from '../core/loop/work-field.js';
 import { catalogueOf, lexicalOrder, titleOf, withinBudget, withoutPassages, buildOf, buildGapNote, shapeOf, PIECE_BUDGET_CHARS, type Piece } from '../core/direct/pieces.js';
 import { PIECE_ROUTE, voiceOnly, type Route } from '../core/direct/route.js';
-import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, lengthAsk, rulesAsk, countedNote, EDITS_SHOWN, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
+import { piecesBlock, taskBlock, DRAFT_ASK, reviewAsk, lengthAsk, rulesAsk, countedNote, EDITS_SHOWN, writerRules, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
 import { sentencesOf } from '../core/observers/text.js';
 import { correctionsOf } from '../core/direct/kept.js';
 import { EDITOR_QUESTIONS, EDITOR_KINDS, EDITOR_LABEL, ALSO_ID, NO_STORY_NOTE, STORY_AS_TOLD_NOTE, editorNote, askOf, storyMissing, storyGiven, type EditorReading, type EditorInput, type EditorDecision, type EditorKind } from '../core/direct/questions.js';
@@ -405,17 +405,35 @@ async function prose(client: InferenceClient, budget: Budget, stable: string, va
   return { piece, reportedModel: r.modelId || null, schemaSent: {}, servedTask: variable, temperatureSent: r.temperatureSent ?? null, work: workRecord(field) };
 }
 
-async function reviewProse(client: InferenceClient, budget: Budget, stable: string, variable: string, ask: string, draft: string, draftTokens: number, effort: Effort): Promise<Written> {
-  const explicit = flag('--max-tokens') !== undefined;
-  const ceiling = directMaxTokens();
-  const initial = explicit ? ceiling : Math.min(ceiling, Math.max(draftTokens, 8192, wordsWritten(draft) * 4 + 4096));
+/** A prose call that stopped at its token limit, on the record: which stage, the limit it had, what it wrote, the limit it was sent again with. */
+export interface CutShort { readonly stage: 'draft' | 'review'; readonly limit: number; readonly outputTokens: number | null; readonly ms: number; readonly again: number }
+
+/**
+ * A PIECE THAT RAN OUT OF ROOM IS WRITTEN ONCE MORE WITH TWICE THE ROOM. The limit is sized from the length asked, and
+ * thinking spends from it too: a 2,100-word piece stopped at 8,978 tokens with 1,584 words written, and the run ended with
+ * nothing (a field run of 17 Dec; the same brief on the same limit had finished the day before). Sent again at twice the
+ * limit, up to the ceiling, at the same effort; where the limit cannot grow (the person set it, or it is the ceiling),
+ * at low effort, which thinks less. Once: a second stop ends the run as before, with what it spent said. Each call is
+ * paid through the run's budget, so the person's cost cap holds over both.
+ */
+async function roomy(write: (tokens: number, effort: Effort) => Promise<Written>, stage: CutShort['stage'], initial: number, effort: Effort, again: Effort | null, cut: (x: CutShort) => void): Promise<Written> {
+  const t0 = Date.now();
   try {
-    return await prose(client, budget, stable, variable, ask, effort, 'emit_review', initial);
+    return await write(initial, effort);
   } catch (error) {
     if (!(error instanceof GenerationIncomplete) || error.termination.kind !== 'MAX_TOKENS') throw error;
-    const retry = explicit ? ceiling : Math.min(ceiling, initial * 2);
-    return prose(client, budget, stable, variable, ask, 'low', 'emit_review', retry);
+    const ceiling = directMaxTokens();
+    const retry = flag('--max-tokens') !== undefined ? ceiling : Math.min(ceiling, initial * 2);
+    cut({ stage, limit: initial, outputTokens: error.outputTokens, ms: Date.now() - t0, again: retry });
+    process.stderr.write(`(the ${stage} stopped at its ${initial}-token limit; written again at ${retry}.)\n`);
+    return write(retry, again ?? (retry > initial ? effort : 'low'));
   }
+}
+
+async function reviewProse(client: InferenceClient, budget: Budget, stable: string, variable: string, ask: string, draft: string, draftTokens: number, effort: Effort, cut: (x: CutShort) => void): Promise<Written> {
+  const ceiling = directMaxTokens();
+  const initial = flag('--max-tokens') !== undefined ? ceiling : Math.min(ceiling, Math.max(draftTokens, 8192, wordsWritten(draft) * 4 + 4096));
+  return roomy((tokens, e) => prose(client, budget, stable, variable, ask, e, 'emit_review', tokens), 'review', initial, effort, 'low', cut);
 }
 
 /** The required rules a report finds broken, the claim lines aside (those list what to check; they are no rule of the owner's). */
@@ -587,7 +605,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   // And the one cap read off their pieces the writer is told too: how rarely they write "isn't X, it's Y". Mended after the
   // draft, it was mended by rewording every sentence; told before it, the writer met it unaided (a field run of 16 Dec).
   const verdictCap = new Set(c.std.requirements.filter((r) => ((r.measurement?.params.pattern as readonly string[] | undefined) ?? []).includes('CONTRAST_VERDICT')).map((r) => r.requirementId));
-  const rules = planFor(c.std).rules.filter((r) => (r.stated && r.role !== 'HABIT') || verdictCap.has(r.id)).map((r) => r.statement);
+  const rules = writerRules(planFor(c.std).rules, method, verdictCap);
   // The author's method, whole and in their words, where the skill has one: what they wrote down is theirs, like their pieces.
   // which habits stand is the build's count over the pieces where it made one (core/compiler/moves.ts): the profile the
   // version's receipt names; with none, the reading's own word for how often
@@ -695,7 +713,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   // how the author's pieces shown are built, counted once; whether the review was told of a gap
   const theirBuild = buildOf(shown.map((p) => p.text)); let buildTold = false; let countedTold: { broken: number; held: number } | null = null;
   let strength: NonNullable<DirectRecord['story']>['strength'];
-  let added: NonNullable<DirectRecord['story']>['added'] | null = null; let mended: readonly { sentence: string; as: string }[] = [];
+  let added: NonNullable<DirectRecord['story']>['added'] | null = null; let mended: readonly { sentence: string; as: string }[] = []; const cutShort: CutShort[] = [];
   const evidence = [c.asked, ...intent.map((a) => a.answer), materialText].filter((x) => x.trim()).join('\n\n');
   // WHERE THEY GAVE NO STORY, WHAT THEY GAVE IS HELD TOO: the same reading, once, on the delivered piece, listed under it.
   // Never told to the review: its writer was not told to add nothing, and a review handed the list cut the piece down.
@@ -706,6 +724,8 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   // reading already read keeps what was found in it; only the paragraphs that changed since are read.
   let storyReread: { changed: number; of: number } | null = null;
   const parasOf = (t: string): string[] => t.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  // the sentences the reading tied to words of what was given (a claim made stronger or other than them): only these are mended
+  const againstGiven = new Set<string>();
   const readStory = async (text: string) => {
     if (lastStoryRead?.text === text) return lastStoryRead.findings ?? null;
     const before = lastStoryRead?.findings ? lastStoryRead : null;
@@ -716,6 +736,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     if (before && !changed.length) { lastStoryRead = { text, findings: kept }; return kept; }
     const meter: Budget = { spentUsd: 0, capUsd: 0.3, maxCalls: 1 };
     const d = await readContext(STRENGTH_READ, { piece: before ? changed.join('\n\n') : text, given: evidence }, claimReaderClient(), claimReaderModel(), meter, 'other');
+    if (d.by === 'model') for (const f of d.value.found) if (f.given) againstGiven.add(f.sentence.replace(/\s+/g, ' ').trim());
     const findings = d.by === 'model' ? [...kept, ...d.value.found.map(({ sentence, says }) => ({ sentence, says }))].slice(0, STRENGTH_MAX) : null;
     lastStoryRead = { text, findings };
     return findings;
@@ -767,7 +788,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           length: lengthInstruction ? `The current draft is ${wordsWritten(draft)} words. ${lengthInstruction}` : '',
         });
         const again = await reviewProse(reviewer ? clientAndBinding('target', reviewer).client : c.client,
-          budget, stable, variable, ask, draft, runTokens, effort);
+          budget, stable, variable, ask, draft, runTokens, effort, (x) => { cutShort.push(x); });
         // A REVIEW RETURNS THE PIECE, REVISED. Asked to change only what needs changing, a reply under half the draft's
         // words is no revision of it (a remark about the draft, a fragment): the draft is delivered, and it is said.
         const [was, now] = [wordsWritten(draft), wordsWritten(again.piece)];
@@ -914,11 +935,16 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
       // WHAT WAS FOUND IS MENDED ONCE (core/direct/mend.ts): only those sentences, from what was given. A mend is kept
       // where the claim reading then finds nothing in it (only the changed paragraphs are read again) and no rule code
       // counts is newly broken; the rest stand as written and stay listed under the piece. No loop.
+      // ONLY WHAT GOES AGAINST WHAT WAS GIVEN IS MENDED: a sentence the reading tied to words of the notes, the request or the
+      // answers (made stronger than them, or other than them). A sentence that only adds what nothing given speaks to stays as
+      // written and listed, as every specific not given is: mended toward notes that said nothing on it, a customer's
+      // result the author had published (a share of their work automated) became a general line about the product (17 Dec).
+      const toMend = (reading ?? []).filter((r) => againstGiven.has(r.sentence.replace(/\s+/g, ' ').trim()));
       const room = inferenceLimits();
-      if (reading?.length && !argv.includes('--no-repair') && (!room || ((room.maxCalls === null || room.maxCalls - room.attempts > 2) && room.capUsd - (processSpentUsd() - c.spentBefore) >= 0.5))) {
+      if (toMend.length && !argv.includes('--no-repair') && (!room || ((room.maxCalls === null || room.maxCalls - room.attempts > 2) && room.capUsd - (processSpentUsd() - c.spentBefore) >= 0.5))) {
         try {
           const meter: Budget = { spentUsd: 0, capUsd: 0.4, maxCalls: 1 };
-          const d = await readContext(MEND_GIVEN, { piece: output, given: evidence, found: reading }, claimReaderClient(), claimReaderModel(), meter, 'other');
+          const d = await readContext(MEND_GIVEN, { piece: output, given: evidence, found: toMend }, claimReaderClient(), claimReaderModel(), meter, 'other');
           const fixes = d.by === 'model' ? d.value.fixes : [];
           const swap = (t: string, from: string, to: string): string => t.replace(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')), () => to);
           let next = fixes.reduce((t, f) => swap(t, f.sentence, f.as), output);
@@ -933,7 +959,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
             const kept = fixes.filter((f) => !off.includes(f));
             if (kept.length) {
               output = next; mended = kept;
-              added = [...again.filter((g) => !off.some((f) => f.as.includes(flatOf(g.sentence)) || flatOf(g.sentence).includes(f.as))), ...reading.filter((r) => off.some((f) => f.sentence === flatOf(r.sentence)))];
+              added = [...again.filter((g) => !off.some((f) => f.as.includes(flatOf(g.sentence)) || flatOf(g.sentence).includes(f.as))), ...(reading ?? []).filter((r) => off.some((f) => f.sentence === flatOf(r.sentence)))];
               c.detail(`(${kept.length} sentence${kept.length === 1 ? '' : 's'} that said more than, or other than, what you gave ${kept.length === 1 ? 'was' : 'were'} rewritten from it)`);
             }
           }
@@ -955,7 +981,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     // only a reading of the delivered piece says what it carries: a draft's reading kept in its place says nothing
     const read = at >= 0 && style?.on === 'piece' ? style.found.find((f) => f.id === `a${at + 1}`) : undefined;
     return { asked, answered, ...(ownStory && !answered ? { source: 'stated' as const } : {}), passed: (asking.passed ?? []).includes('record') || Boolean(asking.storySkipped), ...(asking.followUp ? { followUp: true as const } : {}),
-      present: ownStory ? read?.held ?? null : false, ...(read?.quote ? { quote: read.quote } : {}), ...(added ? { added } : {}), ...(ownStory ? { strength: strength ?? 'off' } : {}), ...(storyReread ? { reread: storyReread } : {}) };
+      present: ownStory ? read?.held ?? null : false, ...(read?.quote ? { quote: read.quote } : {}), ...(ownStory && added ? { added } : {}), ...(ownStory ? { strength: strength ?? 'off' } : {}), ...(storyReread ? { reread: storyReread } : {}) };
   };
   const direct = (): DirectRecord => { const story = storyOf(); return { version: DIRECT_VERSION, asked: c.asked, from: catalogue.length, inference: inferenceTrace().slice(traceFrom), limits: inferenceLimits(),
     pieces: shown.map((p) => ({ id: p.id, title: titleOf(p.text), kept: p.kept })),
@@ -968,7 +994,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     ...(sourceDraft ? { revision: { source: sourceDraft.name, ...revisionRetention(sourceDraft.text, finalText) } } : {}),
     ...(lengthTarget ? { requestedLength: { asked: lengthTarget.raw, min: low, max: high,
       words: wordsWritten(finalText), met: lengthDistance(wordsWritten(finalText)) === 0 } } : {}),
-    ...(factLines ? { notesAsFacts: factLines } : {}), ...(mended.length ? { mended } : {}), ...(story ? { story } : {}), ...(readGiven && strength ? { given: { strength, ...(added ? { added } : {}) } } : {}),
+    ...(factLines ? { notesAsFacts: factLines } : {}), ...(mended.length ? { mended } : {}), ...(cutShort.length ? { cutShort } : {}), ...(story ? { story } : {}), ...(readGiven && strength ? { given: { strength, ...(added ? { added } : {}) } } : {}),
     ...(style ? { style } : {}), ...(drift ? { drift } : {}), ...(takes ? { takes } : {}), ...(grounded ? { grounded } : {}), ...(hashtags ? { hashtags } : {}) }; };
   // HOW TYPICAL OF THE AUTHOR THE PIECE IS (core/fidelity): read on the delivered text against the profile the build
   // installed, for the evaluation's panel. Descriptive only: nothing on this path steers by it, so no release is credited.
@@ -980,7 +1006,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   const servedHash = sha(stable);
   const rec = await runOnce(c.L, c.sv, stable, servedHash, { expectedPackageHash: servedHash, servedPackageHash: servedHash, matched: true, servedFiles: ['direct:pieces'] },
     variable, c.client, budget, c.binding, resolveProvenance(flag('--provenance'), process.env), null, flag('--task') ? 'FLAG' : 'POSITIONAL', refine,
-    { n: 1, choose: () => ({ index: 0, why: '' }), write: () => prose(c.client, budget, stable, variable, DRAFT_ASK, effort, 'emit_piece', runTokens) },
+    { n: 1, choose: () => ({ index: 0, why: '' }), write: () => roomy((tokens, e) => prose(c.client, budget, stable, variable, DRAFT_ASK, e, 'emit_piece', tokens), 'draft', runTokens, effort, null, (x) => { cutShort.push(x); }) },
     null, c.settings(checks, runTokens), fidelityOf, () => ({ direct: direct() }));
 
   // WHAT THE PERSON READS BESIDE THE PIECE: what the checks found, never in it.
