@@ -74,6 +74,8 @@ export const STORY_SAID = {
   lost: 'Your story didn\'t make it into the piece: atelier fix "use my story about …"',
   added: 'Said more than you told me: ',
 } as const;
+/** Where the reading of the piece against what was given could not be made: said under the piece, never left as "nothing found". */
+export const SAID_UNREAD = 'Not checked against what you gave: that check could not run on this piece. Read its names, figures and claims, or run it again.';
 /** Each sentence that says more than the author gave, one line each, quoted: theirs to keep or fix. */
 export const addedLines = (s: StoryFinding | null | undefined): string[] =>
   (s?.added ?? []).map((a) => `${STORY_SAID.added}"${a.sentence.length > 120 ? `${a.sentence.slice(0, 117)}…` : a.sentence}"`);

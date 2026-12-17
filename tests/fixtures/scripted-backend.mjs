@@ -86,6 +86,9 @@ const server = createServer((req, res) => {
       const tool = JSON.parse(body || '{}')?.tools?.[0]?.function?.name;
       if (tool && byTool[tool] !== undefined) answer = byTool[tool];
     }
+    // THE CLAIM READING (core/direct/strength.ts) finds nothing unless a test scripts it, so a backend scripted for other
+    // calls reads a clean piece as read and clean, never as a check that could not run.
+    { const tool = JSON.parse(body || '{}')?.tools?.[0]?.function?.name; if (tool === 'emit_stronger' && !(byTool && byTool[tool] !== undefined)) answer = { found: [], notGiven: [], unsure: [] }; }
     { const tool = JSON.parse(body || '{}')?.tools?.[0]?.function?.name; if (tool && emptyNext[tool] > 0) { emptyNext[tool] -= 1; answer = {}; } }
     // THE STEP-CHECK READING (core/method/step-check.ts), unless a test scripts it: answered the way the step readers once
     // read a step's wording, from the JSON block the reading puts in its prompt. The readers are a test double here.

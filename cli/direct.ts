@@ -25,7 +25,7 @@ import { STYLE_READ, STYLE_ANSWERS_MAX, styleGroups, styleItems, answerItems, st
 import * as store from '../core/state/store.js';
 import { sha } from '../core/state/receipt.js';
 import { readContext } from '../core/inference/reading.js';
-import { spend, processSpentUsd, processSpendByPurpose, spendBetween, withInferenceLimits, inferenceLimits, GenerationIncomplete, declined, type Budget, type InferenceClient } from '../core/inference/client.js';
+import { spend, processSpentUsd, processSpendByPurpose, spendBetween, withInferenceLimits, widenInferenceLimits, inferenceLimits, GenerationIncomplete, declined, type Budget, type InferenceClient } from '../core/inference/client.js';
 import { resolveProvenance } from '../core/fidelity/provenance.js';
 import { DEFAULT_SETTINGS, type ImplementationSettings } from '../core/fidelity/types.js';
 import { inferredLines } from '../core/loop/inferred.js';
@@ -557,6 +557,13 @@ export function directLength(asked: string, routeLength: string | null | undefin
   return { lengthAsked, lengthTarget, low, high, lengthInstruction, lengthDistance, lengthStated, runTokens };
 }
 
+/** The run's default time and calls: 360 s and 18 calls, and for a long piece 0.2 s more a word past 1,200 and a call more
+ *  for every 150 words past 1,200 (a 2,450-word piece: 610 s, 27 calls; it had spent 360 s and 18 calls before its checks ran). */
+export const roomFor = (words: number | null): { ms: number; calls: number } => {
+  const over = Math.max(0, (words ?? 0) - 1200);
+  return { ms: 360_000 + Math.round(over * 200), calls: 18 + Math.ceil(over / 150) };
+};
+
 /** The direct run, recorded. Returns the record and the JSON a `--json` run prints. */
 export function withDirectLimits<T>(run: () => T): T {
   const limit: Budget = { spentUsd: 0, capUsd: numericFlag('--cap', 3), maxCalls: numericFlag('--max-calls', 18) };
@@ -622,6 +629,9 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   // length read off the pieces is never held or a reason to write again. Without it, pieces came out half as long again
   // as the author's. Two pieces at least: one piece has a length, not a range.
   const { lengthAsked, lengthTarget, low, high, lengthInstruction, lengthDistance, lengthStated, runTokens } = directLength(c.asked, decided.by === 'model' ? route.length : undefined);
+  // a long piece gets the time and the calls its checks need, unless the person set them (core/inference/client.ts)
+  const room = roomFor(high ?? lengthTarget?.target ?? null);
+  widenInferenceLimits({ ...(flag('--timeout-ms') === undefined ? { ms: room.ms } : {}), ...(flag('--max-calls') === undefined ? { calls: room.calls } : {}) });
   const lengths = shown.map((x) => wordsWritten(x.text)).filter((n) => n > 0).sort((a, b) => a - b);
   const lengthGuide = !lengthStated && lengths.length >= 2
     ? `Where neither the task nor anything of the author's above sets a length: the author's pieces shown here run ${lengths[0].toLocaleString('en-US')} to ${lengths[lengths.length - 1].toLocaleString('en-US')} words, and for a piece of their kind that is its natural length. A guide, not a limit.` : '';

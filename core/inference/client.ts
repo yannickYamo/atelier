@@ -281,10 +281,25 @@ export interface Budget {
   inFlightUsd?: number;
 }
 
-const activeRun = new AsyncLocalStorage<{ budget: Budget; deadline: number }>();
+const activeRun = new AsyncLocalStorage<{ readonly budget: Budget; deadline: number; readonly started: number }>();
 
 export function withInferenceLimits<T>(budget: Budget, timeoutMs: number, run: () => T): T {
-  return activeRun.run({ budget, deadline: Date.now() + timeoutMs }, run);
+  const started = Date.now();
+  return activeRun.run({ budget, deadline: started + timeoutMs, started }, run);
+}
+
+/**
+ * THE RUN'S LIMITS, WIDENED ONCE WHAT IT HAS TO WRITE IS KNOWN: never narrowed. A run's default deadline and call count
+ * were sized for a piece of about a thousand words; a 2,450-word piece spent both on the draft and the review, and the
+ * checks after it (the claim reading among them) were refused, the piece delivered unread (a field run of 17 Dec). The
+ * caller widens only what the person did not set.
+ */
+export function widenInferenceLimits(atLeast: { readonly ms?: number; readonly calls?: number }): void {
+  const run = activeRun.getStore();
+  if (!run) return;
+  if (atLeast.ms !== undefined) run.deadline = Math.max(run.deadline, run.started + atLeast.ms);
+  // in place: a call already in flight charges this same budget, and a copy would lose what it spends
+  if (atLeast.calls !== undefined && run.budget.maxCalls !== undefined && atLeast.calls > run.budget.maxCalls) (run.budget as { maxCalls?: number }).maxCalls = atLeast.calls;
 }
 
 export const hasInferenceDeadline = (): boolean => activeRun.getStore() !== undefined;

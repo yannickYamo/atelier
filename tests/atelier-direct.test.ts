@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as store from '../core/state/store.js';
 import { getEval } from '../core/state/eval-store.js';
+import { SAID_UNREAD } from '../core/eval/wording.js';
 import { catalogueOf, withinBudget, lexicalOrder, titleOf } from '../core/direct/pieces.js';
 import { PIECE_ROUTE, voiceOnly } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, reviewAsk, rulesBlock, EDITS_SHOWN, RULES_SHOWN, DIRECT_POINTS_NOTE, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
@@ -377,6 +378,26 @@ describe('a run through the binary, written the direct way', () => {
     expect(capped.code).not.toBe(0);
     expect((await plainSince(from)).length).toBe(1);
   }, 180_000);
+  it('a long piece gets the calls its checks need unless the person set them; a claim reading that could not run is said under the piece', async () => {
+    const s = await built();
+    type Lim = Out & { direct: { limits: { maxCalls: number; remainingMs: number } } };
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED] } });
+    const long = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes in about 2,450 words.', '--with', 'notes=notes.md', '--json', ...BACKEND()).out) as Lim;
+    // widened by the top of the stated range, a little above 2,450 words
+    expect(long.direct.limits.maxCalls).toBeGreaterThanOrEqual(27);
+    expect(long.direct.limits.remainingMs).toBeGreaterThan(360_000);
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED] } });
+    const set = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes in about 2,450 words.', '--with', 'notes=notes.md', '--json', '--max-calls', '18', '--timeout-ms', '200000', ...BACKEND()).out) as Lim;
+    expect(set.direct.limits.maxCalls).toBe(18);
+    expect(set.direct.limits.remainingMs).toBeLessThanOrEqual(200_000);
+    // the claim reading answers with nothing usable: the piece is handed over, and the line under it says it was not checked
+    await setBackend({ emptyNext: { emit_stronger: 2 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const unread = s.run('run', 'Compare Logseq and Craft for my notes.', '--skill', 'posts', '--with', 'notes=notes.md', ...BACKEND());
+    expect(unread.out).toContain(SAID_UNREAD);
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_stronger: { found: [], notGiven: [], unsure: [] } } });
+    const read = s.run('run', 'Compare Logseq and Craft for my notes, read.', '--skill', 'posts', '--with', 'notes=notes.md', ...BACKEND());
+    expect(read.out).not.toContain(SAID_UNREAD);
+  }, 240_000);
   it('an answer belongs to the request and its notes: the same request over other notes is not told it', async () => {
     const s = await built({ ...FILES, 'other.md': 'Notes: Bear is paid and syncs through iCloud; Obsidian is free and local.' });
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR } });
