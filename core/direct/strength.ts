@@ -21,7 +21,7 @@ export const STRENGTH_SYSTEM = `You compare one piece of writing with the notes 
 - more certainty or a present fact where the notes hedge or speak of a plan: "stops", "is", "already does" where the notes say "may", "does not claim to", "next it will";
 - a result of one test, one version or one kind of judge said as general (the notes say model judges, the piece says readers; the notes say one earlier test was level, the piece says it won every test);
 - a limit of the notes dropped: the notes say "partly", "in testing", "about", and the piece states the claim without it;
-- the same point said DIFFERENTLY: an order or a direction turned round (a check "before" the last change where the notes say after it), a figure the notes give as where something ended up said as how much it changed, or the reverse ("trimmed off 9,600" where the notes say it came down to about 9,600), or work the notes give as planned or going in said as done ("now flags" where the notes say "going in now").
+- the same point said DIFFERENTLY: an order or a direction turned round (one thing said to come before another where the notes put it after, a rise told as a fall), a figure the notes give as where something ended up said as how much it changed, or the reverse, a comparison turned round or made against something else, or work the notes give as planned, in progress or tried said as done.
 
 For each: "sentence" copied exactly from the piece; "says", the few words in it that go further or differ, copied exactly from that sentence; "given", the words of the notes on the same point, copied exactly from the notes; "how", in under ten words, what the piece adds that the notes do not support.
 
