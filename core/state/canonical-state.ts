@@ -705,6 +705,9 @@ export interface InferenceTrace {
   readonly error?: string;
 }
 
+/** Shares of sentences of six words or fewer and of thirty or more, commas a sentence, "you" and "I" per 1,000 words. */
+export interface TextShape { readonly short: number; readonly long: number; readonly commas: number; readonly you: number; readonly i: number }
+
 export interface DirectRecord {
   readonly inference?: readonly InferenceTrace[];
   readonly limits?: { readonly attempts: number; readonly maxCalls: number | null; readonly capUsd: number; readonly remainingMs: number } | undefined;
@@ -744,7 +747,9 @@ export interface DirectRecord {
   /** how the delivered piece is built beside the author's pieces shown: headings for every 1,000 words, and the share of sentences of six words or fewer */
   readonly build?: { readonly headingsPer1000: { readonly piece: number; readonly theirs: number }; readonly shortShare: { readonly piece: number; readonly theirs: number }; readonly toldReview: boolean;
     /** the rules code counts, read on the draft before the review and said to it: how many it broke, how many it held */
-    readonly counted?: { readonly broken: number; readonly held: number } };
+    readonly counted?: { readonly broken: number; readonly held: number };
+    /** how each step reads, for the record only (core/direct/pieces.ts, `shapeOf`): never told to the writer or the review */
+    readonly shape?: { readonly theirs: TextShape; readonly draft?: TextShape; readonly reviewed?: TextShape; readonly piece: TextShape } };
   readonly revision?: { readonly source: string; readonly sourceSentences: number; readonly verbatimSentences: number; readonly retainedOrder: boolean | null };
   readonly story?: { readonly asked: boolean; readonly source?: 'stated'; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string;
     /** where they gave it: each sentence of the piece that says more than they gave (core/direct/strength.ts), with the words that go further */
@@ -753,6 +758,8 @@ export interface DirectRecord {
     readonly reread?: { readonly changed: number; readonly of: number } };
   /** how many fact lines long prose notes were given to the writer as (core/direct/facts.ts); absent where the notes were served as written */
   readonly notesAsFacts?: number;
+  /** sentences the claim reading found saying more than, or other than, what was given, each rewritten from it and kept only where the reading then found nothing (core/direct/mend.ts) */
+  readonly mended?: readonly { readonly sentence: string; readonly as: string }[];
   /** where they gave no story: each sentence of the delivered piece that says more than what they gave (the request, their answers, their material) */
   readonly given?: { readonly strength: 'read' | 'unavailable' | 'off'; readonly added?: readonly { readonly sentence: string; readonly says: string }[] };
   /**

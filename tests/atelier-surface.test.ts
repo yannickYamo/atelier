@@ -67,11 +67,12 @@ export function readings(): string[] {
 // 14 Dec 2026 (the owner's go): +15 lines and +3 on verify's side. Where no story was given and enough else was, the delivered piece is read once against what was given and each sentence that says more is listed under it; the same request starts from the same pieces; what was understood is said back at a terminal with or without an open question.
 // 16 Dec 2026 (the owner's go, first shot): +1 file, +81 lines and +2 on verify's side, and one reading (notes-as-facts). Long notes written as prose reach the writer as their facts; a stretch copied from them is no longer the review's to mend; the author's rate of "isn't X, it's Y" is held on a build with a method too, and told to the writer.
 // 16 Dec 2026 (the owner's go, close-out): +17 lines. Fitting the length only cuts, never pads; sentence length is said at both ends, each with the other as its brake.
+// 16 Dec 2026 (the owner's go, close-out pass 2): +1 file, +103 lines, +8 on verify's side, and one reading (mend-given). What the claim reading finds is mended once from what was given and kept only where the reading then finds nothing; a short brief with facts in it is read too; the record keeps how draft, review and piece read.
 const HELD = {
-  'cli/direct.ts': { files: 147, lines: 35290 },
-  'cli/commands/verify.ts': { files: 123, lines: 30761 },
+  'cli/direct.ts': { files: 148, lines: 35393 },
+  'cli/commands/verify.ts': { files: 123, lines: 30769 },
 } as const;
-const READINGS_HELD = 42;
+const READINGS_HELD = 43;
 
 describe('the code a default run can reach only goes down', () => {
   it.each(Object.entries(HELD))('%s reaches no more than it did', (entry, held) => {

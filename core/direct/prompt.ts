@@ -62,7 +62,8 @@ export function taskBlock(x: Pick<DirectInput, 'material' | 'task' | 'rules' | '
     ? `The material for this piece. A note marked for one use or one kind of piece is used only there.\n\n${x.material.map((m) => `<material name="${m.name}">\n${m.text.trim()}\n</material>`).join('\n\n')}\n\n${x.points ? `${x.points === 'quotes' ? DIRECT_POINTS_QUOTES_NOTE : DIRECT_POINTS_NOTE}\n\n` : ''}`
     : '';
   const flat = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
-  const inMethod = flat(x.method ?? '');
+  // a rule is left out only where the method the writer is SHOWN says it: one past the cut would vanish from both
+  const inMethod = flat((x.method ?? '').trim().slice(0, METHOD_SHOWN));
   const rules = (x.rules ?? []).filter((r) => !inMethod.includes(flat(r)) || !inMethod);
   const settled = x.settled?.trim() ? `${x.settled.trim()}\n\n` : '';
   const intent = x.intent?.trim() ? `${x.intent.trim()}\n\n` : '';

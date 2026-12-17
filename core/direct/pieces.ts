@@ -138,6 +138,19 @@ export function buildOf(texts: readonly string[]): Build {
   return { words, headings, sentences, short, long, shortTop, longTop };
 }
 
+/** HOW A TEXT READS, FOR THE RECORD ONLY: the share of short and long sentences, commas a sentence, "you" and "I" per
+ *  1,000 words. Never told to the writer or the review; kept for draft, piece and the author's pieces alike, so a run
+ *  shows which step moved what. */
+export interface Shape { readonly short: number; readonly long: number; readonly commas: number; readonly you: number; readonly i: number }
+export function shapeOf(texts: readonly string[]): Shape {
+  const ss = texts.flatMap((t) => proseSentencesOf(t.trim())); const n = Math.max(1, ss.length);
+  const words = Math.max(1, ss.reduce((a, x) => a + x.words, 0)); const all = ss.map((x) => x.text).join(' ');
+  const r = (x: number): number => Math.round(x * 1000) / 1000;
+  const per = (re: RegExp): number => Math.round(((all.match(re) ?? []).length / words) * 10_000) / 10;
+  return { short: r(ss.filter((x) => x.words <= SHORT_SENTENCE_WORDS).length / n), long: r(ss.filter((x) => x.words >= LONG_SENTENCE_WORDS).length / n),
+    commas: r((all.match(/,/g) ?? []).length / n), you: per(/\byou(?:'[a-z]+|r|rs|rself)?\b/gi), i: per(/\bI(?:'[a-z]+)?\b/g) };
+}
+
 /** Where the draft is built unlike the author's pieces, in the two counts, said to the review as counts of both; '' where it is not. */
 export function buildGapNote(draft: Build, theirs: Build): string {
   if (theirs.words < 200 || draft.words < 100 || theirs.sentences < 10 || draft.sentences < 5) return '';
@@ -153,12 +166,18 @@ export function buildGapNote(draft: Build, theirs: Build): string {
   // 6% to 10% and the piece read heavy (a field run of 16 Dec). Each end is said only past the author's own range (the
   // highest share in any one of their pieces, and four points over their pooled share), with the other end as its limit.
   const pct = (x: number): number => Math.round(x * 100);
-  const [shortLimit, longLimit] = [Math.max(theirs.shortTop, theirs.short / theirs.sentences + 0.04), Math.max(theirs.longTop, theirs.long / theirs.sentences + 0.04)];
+  const [shortOwn, longOwn] = [theirs.short / theirs.sentences, theirs.long / theirs.sentences];
+  const [shortLimit, longLimit] = [Math.max(theirs.shortTop, shortOwn + 0.04), Math.max(theirs.longTop, longOwn + 0.04)];
   const [mineShort, mineLong] = [draft.short / draft.sentences, draft.long / draft.sentences];
-  if (mineShort > shortLimit && draft.short - shortLimit * draft.sentences >= 2) {
-    out.push(`${draft.short} of the draft's ${draft.sentences} sentences are ${SHORT_SENTENCE_WORDS} words or fewer (${pct(mineShort)}%); in the author's pieces above it is at most ${pct(shortLimit)}%. Where a short sentence is there for punch and the author would have written it into the sentence beside it, do that, keeping sentences of ${LONG_SENTENCE_WORDS} words or more at or under ${pct(longLimit)}%.`);
-  } else if (mineLong > longLimit && draft.long - longLimit * draft.sentences >= 2) {
-    out.push(`${draft.long} of the draft's ${draft.sentences} sentences are ${LONG_SENTENCE_WORDS} words or more (${pct(mineLong)}%); in the author's pieces above it is at most ${pct(longLimit)}%. Split those where the author would, at the turn they would, keeping sentences of ${SHORT_SENTENCE_WORDS} words or fewer at or under ${pct(shortLimit)}%.`);
+  const shortOut = mineShort > shortLimit && draft.short - shortLimit * draft.sentences >= 2;
+  const longOut = mineLong > longLimit && draft.long - longLimit * draft.sentences >= 2;
+  // what the author wrote, said as such: their share over all their pieces, and the most in any one of them
+  const theirShare = (own: number, top: number): string => `in the author's pieces above it is ${pct(own)}%${top > own ? `, and ${pct(top)}% in the one with the most` : ''}`;
+  if (shortOut) {
+    out.push(`${draft.short} of the draft's ${draft.sentences} sentences are ${SHORT_SENTENCE_WORDS} words or fewer (${pct(mineShort)}%); ${theirShare(shortOwn, theirs.shortTop)}. Where a short sentence is there for punch and the author would have written it into the sentence beside it, do that${longOut ? '' : `, keeping sentences of ${LONG_SENTENCE_WORDS} words or more at or under ${pct(longLimit)}%`}.`);
+  }
+  if (longOut) {
+    out.push(`${draft.long} of the draft's ${draft.sentences} sentences are ${LONG_SENTENCE_WORDS} words or more (${pct(mineLong)}%); ${theirShare(longOwn, theirs.longTop)}. Split those where the author would, at the turn they would${shortOut ? '' : `, keeping sentences of ${SHORT_SENTENCE_WORDS} words or fewer at or under ${pct(shortLimit)}%`}.`);
   }
   return out.length ? `How the draft is built, counted against the author's pieces:\n${out.map((l) => `- ${l}`).join('\n')}` : '';
 }

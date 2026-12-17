@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- A sentence that says more than you gave, or something different from it, is now corrected before the piece reaches you: it is rewritten once from your notes, and the correction is kept only where it then reads true to them and breaks none of your rules. A sentence whose notes can be read two ways stays as written and is listed under the piece. The record carries what was corrected as `direct.mended`.
+- A short brief with facts in it ("the beta is planned for March; pricing is not approved") is held to them too, not only long notes.
+- A rule of yours that your method also says is only left out of the writer's rules where the part of the method the writer is shown says it.
+- Notes turned into facts keep every line that says what may be named, what to leave out or how to write.
+- A draft with both too many short sentences and too many long ones is told both. The author's share is said as what they wrote: over all their pieces, and in the one with the most.
 - A piece is no longer padded to reach a length. One that comes out long is cut back once; one that comes out short is delivered as written, with a line under it saying so. Stretching sentences to add words made the wording heavier.
 - Sentence length is counted at both ends against your pieces. Where the draft has more short sentences than any of your pieces, the review joins some, keeping long ones inside your range; where it has more long ones, it splits some, keeping short ones inside your range. Each is said only past what one of your own pieces carries.
 - The lines under a piece also list a sentence that says something different from what you gave: an order or direction turned round, "cut by" where you said "cut to", or work you described as going in told as done.

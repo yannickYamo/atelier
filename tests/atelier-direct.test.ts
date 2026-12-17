@@ -736,6 +736,38 @@ describe('a run through the binary, written the direct way', () => {
     expect(under.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
   }, 180_000);
 
+  it('what the claim reading finds is mended once from what was given; a mend the reading still finds is put back and stays listed', async () => {
+    await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
+    const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    writeFileSync(join(s.proj, 'long.md'), `Notes: Logseq: local-first, no fee. Craft: a subscription, synced by its maker.\n${'I use both for client work, and neither has lost a note of mine so far. '.repeat(9)}`);
+    const WEEK = 'I ran both for a week on the same notes.'; const MENDED = 'I ran both on the same notes.';
+    const ADDED = { found: [], notGiven: [{ sentence: WEEK, says: 'for a week', given: '', how: 'made up' }], unsure: [] };
+    const run = async (reread: unknown, ask: string) => {
+      await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_stronger: ADDED, emit_mends: { fixes: [{ sentence: WEEK, as: MENDED }] } }, when: [{ contains: MENDED, answer: reread }] });
+      const m = await mark();
+      const r = s.run('invoke', '--skill', 'posts', ask, '--with', 'notes=long.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND());
+      const j = jsonOf(r.out);
+      return { j: j as unknown as { output: string; direct: { mended?: unknown; given?: { added?: unknown } } }, calls: (await bodies()).slice(m) };
+    };
+    // the mend holds: the reading, run again on the paragraph that changed, finds nothing in it
+    const held = await run({ found: [], notGiven: [], unsure: [] }, 'Compare Logseq and Craft from my long notes.');
+    expect(held.j.output).toContain(MENDED); expect(held.j.output).not.toContain(WEEK);
+    expect(held.j.direct.mended).toEqual([{ sentence: WEEK, as: MENDED }]);
+    expect(held.j.direct.given?.added).toEqual([]);
+    const mends = held.calls.filter((b) => b.tools?.[0]?.function?.name === 'emit_mends').map(textOf);
+    expect(mends).toHaveLength(1);
+    expect(mends[0]).toContain(`- "${WEEK}" (for a week)`);
+    // only the changed paragraph is read again: two readings in all, the second of the mended sentence's paragraph
+    const reads = held.calls.filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger').map(textOf);
+    expect(reads).toHaveLength(2); expect(reads[1]).toContain(MENDED); expect(reads[1]).not.toContain('# Logseq against Craft');
+    // the mend does not hold: the reading still finds it, so the sentence is put back and stays listed
+    const off = await run({ found: [], notGiven: [{ sentence: MENDED, says: 'the same notes', given: '', how: 'made up' }], unsure: [] }, 'Compare Logseq and Craft from my long notes, again.');
+    expect(off.j.output).toContain(WEEK);
+    expect(off.j.direct.mended).toBeUndefined();
+    expect(off.j.direct.given?.added).toEqual([{ sentence: WEEK, says: 'for a week' }]);
+  }, 180_000);
+
   it('long notes written as prose reach the writer as their facts; copying is never the review\'s; the author\'s rate of "isn\'t X, it\'s Y" is told to the writer', async () => {
     await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
     // pieces long enough for a rate to be counted on them (150 words and more)

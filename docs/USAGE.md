@@ -455,8 +455,10 @@ gave, with nothing written as something you lived that you did not say; one line
 not in it. A story you gave that the piece does not carry is said the same way. A story you give is told as you told
 it: the writer chooses where it goes and how it is told, and adds nothing to what happened; each sentence that still
 says more than you gave is listed under the piece (`Said more than you told me: "…"`; with no story of yours, the piece is read the same way against your notes, draft and answers where they give enough to compare with), read by Opus where you use
-Anthropic. A sentence that says something different from what you gave is listed the same way: an order or direction
-turned round, "cut by" where you said "cut to", or work you gave as going in told as done. A length you stated is
+Anthropic. A sentence that says something different from what you gave is found the same way: an order or direction
+turned round, "cut by" where you said "cut to", or work you gave as going in told as done. Each sentence found is rewritten
+once from what you gave and kept only where it then reads true to it and breaks none of your rules; one your notes leave
+open stays as written and is listed under the piece. A length you stated is
 reached by cutting, never by padding: a piece that comes out short is delivered as written, and the line under it says so.
 
 Under the piece, each of your rules is said under what was found: held, not held, found by a check not yet qualified on

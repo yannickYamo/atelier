@@ -23,7 +23,7 @@ export const FACTS_MIN_WORDS = 300;
 
 export const FACTS_SYSTEM = `You turn a person's notes, written as finished prose, into the facts and points they hold, for a writer who will write the piece in another author's voice. The writer must not be handed the notes' sentences, so give each fact as a short plain fragment, one a line, never a sentence or a turn of phrase of the notes.
 
-Keep everything the notes say, in their order: every fact, figure, name, date, condition and limit. Keep every figure exactly as the notes write it. Keep how sure the notes are and when things happen: "about", "may", "in testing", "being built", "next" stay as they are, so a plan stays a plan and a hedge stays a hedge. A passage the notes put in quotation marks is someone's words: keep it word for word, in its quotation marks. A heading of the notes becomes a line ending with a colon.
+Keep everything the notes say, in their order: every fact, figure, name, date, condition and limit. Keep every figure exactly as the notes write it. Keep how sure the notes are and when things happen: "about", "may", "in testing", "being built", "next" stay as they are, so a plan stays a plan and a hedge stays a hedge. A passage the notes put in quotation marks is someone's words: keep it word for word, in its quotation marks. A heading of the notes becomes a line ending with a colon. A line that tells the writer what to do or not to do (what may be named, what to leave out, how to write) is kept as written.
 
 Add nothing, explain nothing, and drop the notes' colour (their adjectives, metaphors and flourishes) but not their meaning.`;
 
@@ -35,7 +35,7 @@ export const FACTS_SCHEMA: Record<string, unknown> = {
 export const figuresIn = (t: string): Set<string> => new Set((t.match(/\d(?:[\d.,]*\d)?/g) ?? []).map((x) => x.replace(/,/g, '')));
 
 export const NOTES_AS_FACTS: Reading<FactsInput, FactsReading> = {
-  id: 'notes-as-facts', version: '1',
+  id: 'notes-as-facts', version: '2',
   system: FACTS_SYSTEM, schema: FACTS_SCHEMA,
   toolName: 'emit_facts', toolDescription: 'The facts and points the notes hold, one short fragment a line, in the notes\' order.',
   maxTokens: 12_000, estimateUsd: 0.1,
