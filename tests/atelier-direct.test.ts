@@ -93,10 +93,10 @@ describe('what the writer and the review are sent', () => {
     const edits = Array.from({ length: EDITS_SHOWN + 2 }, (_, i) => ({ before: `Old ${i}.`, after: i === 0 ? '' : `New ${i}.` }));
     const r = reviewAsk(' the draft ', { material: [{ name: 'n', text: 't' }], edits });
     expect(r).toContain('<draft>\nthe draft\n</draft>');
-    expect(r).toContain('Fix anything they would not write, any figure, name or story that does not come from the material and the task, and any claim made stronger than these support. Change only what needs changing; leave the rest of the draft as it is.');
+    expect(r).toContain('Fix anything they would not write, any figure, name or story that does not come from the material and the task, and any claim made stronger than these support (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped). Change only what needs changing; leave the rest of the draft as it is.');
     expect(r).toContain('- "Old 0." was cut'); expect(r).toContain('- "Old 1." became "New 1."');
     expect(r).not.toContain(`Old ${EDITS_SHOWN}.`);
-    expect(reviewAsk('d', { material: [] })).toContain('that does not come from the task, and any claim made stronger than it supports.');
+    expect(reviewAsk('d', { material: [] })).toContain('that does not come from the task, and any claim made stronger than it supports (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped).');
   });
 });
 
@@ -395,8 +395,11 @@ describe('a run through the binary, written the direct way', () => {
     const unread = s.run('run', 'Compare Logseq and Craft for my notes.', '--skill', 'posts', '--with', 'notes=notes.md', ...BACKEND());
     expect(unread.out).toContain(SAID_UNREAD);
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_stronger: { found: [], notGiven: [], unsure: [] } } });
+    const m0 = (await bodies()).length;
     const read = s.run('run', 'Compare Logseq and Craft for my notes, read.', '--skill', 'posts', '--with', 'notes=notes.md', ...BACKEND());
     expect(read.out).not.toContain(SAID_UNREAD);
+    // read as soon as the review is in, and not again on a piece nothing changed after it
+    expect((await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(1);
   }, 240_000);
   it('an answer belongs to the request and its notes: the same request over other notes is not told it', async () => {
     const s = await built({ ...FILES, 'other.md': 'Notes: Bear is paid and syncs through iCloud; Obsidian is free and local.' });
@@ -429,6 +432,13 @@ describe('a run through the binary, written the direct way', () => {
     expect(r.err).toContain('  - record: What will you name?\n');
     expect(r.err).toContain('  To answer, run again with --answers "point=<letter or your words>,goal=<letter or your words>,record=<your words>".');
     expect(r.out).not.toContain('Only you can say');
+    // the closing checks take minutes on a long piece: the wait is said on the other stream, never in the piece
+    // the closing checks take minutes on a long piece: the engine says the wait on its other stream (atelier invoke, an
+    // agent), never in the piece; atelier run keeps its own stream to the outcome
+    const engine = both('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', ...BACKEND());
+    expect(engine.err).toContain('(checking the piece against what you gave, and its names and figures)');
+    expect(engine.out).not.toContain('(checking the piece');
+    expect(r.err).not.toContain('(checking the piece');
     const answered = both('run', 'Compare Logseq and Craft for my notes.', '--skill', 'posts', '--with', 'notes=notes.md', '--answers', 'point=a,goal=b,record=Our two shutdowns', ...BACKEND());
     expect(answered.err).not.toContain('Only you can say');
   }, 180_000);

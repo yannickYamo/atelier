@@ -825,6 +825,11 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
         }
       } catch (e) { review = { ran: false, why: `the review could not run: ${(e as Error).message.split('\n')[0]}` }; c.say(`(the self-review could not run, so the first draft is delivered: ${review.why})`); }
     }
+    // THE CLAIM READING STARTS ON THE PIECE AS REVIEWED, beside the checks of names and figures, not after them: on a
+    // long piece those took two to four minutes, and the reading that holds the piece to what was given (planned work
+    // said as done among it) came last, or not at all. What those checks change later is read again, paragraph by paragraph.
+    const earlyRead = (ownStory || readGiven) && !argv.includes('--no-style') ? readStory(output).catch(() => null) : null;
+    if (earlyRead) process.stderr.write('(checking the piece against what you gave, and its names and figures)\n');
     // 3b. A FACT ONLY AN EXAMPLE'S CASE HELD (core/loop/grounding.ts). The writer is shown the author's pieces whole, so
     // a name or a figure of their case can land in this one as a fact about the person's. Each such sentence is
     // rewritten where it stands to state only what was given, and kept only where it breaks no rule that held before.
@@ -924,7 +929,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     repaired = violatedBefore.filter((id) => !violated.includes(id));
     // read on the piece as delivered, after the sentences that broke a rule were rewritten, said beside it. With
     // --style-review the first draft was read too: the record keeps both, so what the review fixed is shown.
-    const storyRead = (ownStory || readGiven) && !argv.includes('--no-style') ? readStory(output) : null;
+    const storyRead = (ownStory || readGiven) && !argv.includes('--no-style') ? (earlyRead ?? Promise.resolve(null)).then(() => readStory(output)) : null;
     if (styleOn && (!style || style.on === 'draft')) {
       const first = style;
       const sameText = first && output === draft;

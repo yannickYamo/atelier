@@ -71,7 +71,8 @@ export function readings(): string[] {
 // 17 Dec 2026 (the owner's go, evidence pass): +47 lines and +14 on verify's side, no new reading. A draft cut off at its token limit is written once more with twice the room and the stop is on the record; a run that stops says what it spent; a step of the method past what the writer is shown of it is told as a rule; a brief of any length is read against what was given, what it says not to name included; only a sentence against what was given is mended.
 const HELD = {
 // 17 Dec 2026 (closing pass, the owner's go): +25 lines and +17 on verify's side, no new reading. A long piece gets the time and calls its checks need (they had been refused once the draft and review spent the default), and a claim reading that could not run is said under the piece.
-  'cli/direct.ts': { files: 148, lines: 35465 },
+// 18 Dec 2026 (field feedback): +5 lines. The claim reading starts on the piece as reviewed, beside the checks of names and figures, and the wait is said; planned work said as done is named to the review.
+  'cli/direct.ts': { files: 148, lines: 35470 },
   'cli/commands/verify.ts': { files: 123, lines: 30800 },
 } as const;
 const READINGS_HELD = 43;

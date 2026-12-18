@@ -125,8 +125,8 @@ describe('what reaches the writer', () => {
     expect(writerRules(plan, `Open on it.\n${LAST}`, new Set())).toEqual(['No em dashes.']);
   });
   it('the review holds claims to the strength of what was given, the author\'s answers included where there are some', () => {
-    expect(reviewAsk('d', { material: [{ name: 'n', text: 't' }], answered: true })).toContain('does not come from the material, the author\'s answers and the task, and any claim made stronger than these support.');
-    expect(reviewAsk('d', { material: [] })).toContain('does not come from the task, and any claim made stronger than it supports.');
+    expect(reviewAsk('d', { material: [{ name: 'n', text: 't' }], answered: true })).toContain('does not come from the material, the author\'s answers and the task, and any claim made stronger than these support (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped).');
+    expect(reviewAsk('d', { material: [] })).toContain('does not come from the task, and any claim made stronger than it supports (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped).');
   });
   it('the review holds the draft to the method where there is one', () => {
     expect(reviewAsk('d', { material: [], method: 'End on the idea.' })).toContain('Fix anything they would not write, anything that goes against their method, any figure');
