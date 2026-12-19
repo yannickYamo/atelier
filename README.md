@@ -162,7 +162,7 @@ To the model provider you set up, and nowhere else. No account, no telemetry. Ev
 An agency can keep one agent per client, a content team one per voice. Decision documents (PRDs, strategy) are partly covered: Atelier keeps their voice and checks their facts, but it doesn't make the call better. See [EVALS](EVALS.md).
 
 **Do I still need to read it?**
-Yes. You still sign it. Atelier moves your judgement earlier, into the standard, and points you at the few lines that need you.
+Yes. You still sign it. Atelier moves your judgement earlier, into the standard, and points you at the few lines that need you. The bar it is built to: a piece you can publish after light edits, at most two rounds of `atelier fix`.
 
 ## How it compares
 
