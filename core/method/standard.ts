@@ -37,7 +37,7 @@ import { tablesOf, figuresOf, targetOf } from '../observers/obligations.js';
 import { deriveMeasuredRules, piecesBreaking, ruleAgainstExamples } from '../observers/derive.js';
 import { isShortForm, shapeBandRules, pooledRateRules, shortFormLimits, shortFormBrief, type ShapeBandRule, type PooledRateRule, type ShortFormOptions } from '../observers/short-form.js';
 import { allowed, CORPUS_RULE_SHARE } from '../ratification/suggest.js';
-import { machineTellRule } from '../observers/contrast.js';
+import { machineTellRule, deriveContrastRules } from '../observers/contrast.js';
 import { PATTERN_LABEL } from '../observers/style.js';
 import { grammarMeasurement, grammarStatus, piecesWithErrors, termsOf, GRAMMAR_STATEMENT } from '../observers/grammar.js';
 import type { StepPlan } from './step-check.js';
@@ -463,6 +463,14 @@ export function tellOffers(cases: readonly (Pick<GoldenCase, 'reference'> & { re
     const dash: Measurement = { observer: 'PATTERN_RATE', params: { pattern: ['EM_DASH'], maxPer1000: t.dashCap } };
     if (held(dash)) out.push({ statement: `Keep ${PATTERN_LABEL.EM_DASH} to at most ${t.dashCap} per 1,000 words, as the examples do.`, origin: 'SHOWN_BY_EXAMPLE', obligation: 'DELIVERABLE', measurement: dash, onExample: of(dash), conflict: null, counted: true, required: true });
   }
+  // THE CONTRASTIVE VERDICT, ON THIS PATH TOO ("isn't X, it's Y"): held for every author at their own rate, measured on
+  // the pieces alone (../observers/contrast.ts). A build with a method note never held it, and the first construction a
+  // reader named in a 3,700-word piece was this one. An owner's own count of it stands in its place.
+  const contrast = ['CONTRAST_VERDICT', 'NOT_X_ITS_Y'];
+  const ownerCounts = stated.some((p) => p.origin === 'STATED' && p.measurement?.observer === 'PATTERN_RATE' && ((p.measurement.params.pattern as readonly string[] | undefined) ?? []).some((x) => contrast.includes(x)));
+  const verdict = ownerCounts ? undefined : deriveContrastRules(cases.map((c) => ({ id: c.id, text: c.reference })).filter((c) => c.text.trim()), [], [], 'MACHINE_DISCOVERED')
+    .find((r) => ((r.requirement.measurement?.params.pattern as readonly string[] | undefined) ?? []).includes('CONTRAST_VERDICT'))?.requirement;
+  if (verdict?.measurement && held(verdict.measurement)) out.push({ statement: verdict.statement, origin: 'SHOWN_BY_EXAMPLE', obligation: 'DELIVERABLE', measurement: verdict.measurement, onExample: of(verdict.measurement), conflict: null, counted: true, required: true });
   return out;
 }
 

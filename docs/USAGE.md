@@ -166,7 +166,10 @@ with no plan says why on its record.
 **Notes written as sentences are points.** Where your bound material holds finished sentences, the run says so once and
 serves it to the writer as points to write from. The work is read for the stretches it copies from the material: every
 run of 5 words or more is on the record (`copied`), and one of 8 words or more is rewritten in the writer's own words
-like any listed finding. It never blocks the work.
+like any listed finding: the point is said again from its fact, never reworded with synonyms, and the self-review is not
+asked to mend it. It never blocks the work. Notes of 300 words or more written this way reach the writer as the facts they
+hold, one a line, every figure kept (`direct.notesAsFacts` counts the lines); your file is unchanged, and the piece is
+checked against it as written.
 
 **The length the request asks for is a rule of the run.** Outside its range after repair, the piece is written again once
 toward it, and that draft is kept only if it lands inside and breaks nothing that could hold the work. The record says the
@@ -451,8 +454,13 @@ answer. Skip it, and the piece makes its point from what you
 gave, with nothing written as something you lived that you did not say; one line under the piece says your story is
 not in it. A story you gave that the piece does not carry is said the same way. A story you give is told as you told
 it: the writer chooses where it goes and how it is told, and adds nothing to what happened; each sentence that still
-says more than you gave is listed under the piece (`Said more than you told me: "…"`; with no story of yours, the piece is read the same way against your notes, draft and answers where they give enough to compare with), read by Opus where you use
-Anthropic.
+says more than you gave is listed under the piece (`Said more than you told me: "…"`; with no story of yours, the piece is read the same way against your request, notes, draft and answers, however short; what they say not to name, share or mention included), read by Opus where you use
+Anthropic. A sentence that says something different from what you gave is found the same way: an order or direction
+turned round, "cut by" where you said "cut to", or work you gave as going in told as done. Each sentence found going against what you gave
+(stronger than it, other than it, or saying what it says not to) is rewritten once from it and kept only where it then
+reads true to it and breaks none of your rules; one your notes leave open, and one that only adds what you did not give,
+stays as written and is listed under the piece. A length you stated is
+reached by cutting, never by padding: a piece that comes out short is delivered as written, and the line under it says so.
 
 Under the piece, each of your rules is said under what was found: held, not held, found by a check not yet qualified on
 your examples (it blocks nothing), and the steps no check reads, which are yours to judge (read below when how you write is read).

@@ -18,8 +18,10 @@ const CHECKS = { checks: [
   { id: '2', how: 'measure', measure: 'PATTERN_RATE:pattern=EM_DASH,maxPer1000=0', source: null, quote: 'No em dashes', means: 'no em dash' },
   { id: '3', how: 'measure', measure: 'PATTERN_RATE:pattern=NOT_X_ITS_Y,maxPer1000=0', source: null, quote: 'not X, it\'s Y', means: 'no "not X, it\'s Y"' },
   { id: '4', how: 'judgement', measure: null, source: null, quote: 'No named sources', means: 'yours to judge' }] };
-/** the calls of a piece that needs no correction, in order: three readings, the draft, the one review, the style reading */
-const HELD = ['emit_request_latitude', 'emit_piece_route', 'emit_editor_questions', 'writer', 'writer', 'emit_style_read'];
+/** the calls of a piece that needs no correction, in order: three readings, the draft, the one review, the claim reading, the style reading */
+// 17 Dec 2026 (the owner's go, evidence pass): +1, the claim reading on a short brief. Under 200 characters a brief went
+// unread; read on ten briefs of 29 to 99 characters, every slip planted against one was found (12 of 12), at about $0.01.
+const HELD = ['emit_request_latitude', 'emit_piece_route', 'emit_editor_questions', 'writer', 'writer', 'emit_stronger', 'emit_style_read'];
 
 let backend: ChildProcess; let port = 0;
 beforeAll(async () => {

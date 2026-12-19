@@ -251,7 +251,7 @@ export function checkDraft(skill: string, v: StandardVersion, text: string, opts
   const copied = opts.copiedFrom ? runsToRepair(text, opts.copiedFrom, opts.copiedOwn) : null;
   if (copied) fmtLines.push({ requirementId: COPIED_LINE, statement: `Never copy a stretch of ${REPAIR_RUN_WORDS} words or more from the material: it is points to write from, in my own sentences.`,
     materiality: 'PREFERRED', enforced: true, phase: 'STYLE' as const,
-    result: { verdict: copied.length ? 'VIOLATED' as const : 'MET' as const, spans: copied.map((r) => ({ start: r.start, end: r.end, text: r.text, why: `${r.words} words copied from the material: say it in your own words` })),
+    result: { verdict: copied.length ? 'VIOLATED' as const : 'MET' as const, spans: copied.map((r) => ({ start: r.start, end: r.end, text: r.text, why: `${r.words} words copied from the material: say the point again from its fact, in the plain words the author's pieces use; a word changed for a synonym is not saying it again` })),
       value: copied.length, detail: copied.length ? `${copied.length} stretch(es) of ${REPAIR_RUN_WORDS} words or more copied from the material` : `no stretch of ${REPAIR_RUN_WORDS} words or more copied from the material` } });
   // WHAT A FIX OF THIS PIECE TOOK OUT STAYS OUT (./corrections.ts): brought back, it is a finding the repair rewrites, like a
   // copied stretch; no rule of the standard, and never what the work is held on (cli/eval-run.ts).

@@ -34,6 +34,9 @@ let emptyNext = {};
 // `refuseNext: { <tool>: k, __plain: k }` ends the next k calls of that tool (or of prose) with finish_reason
 // content_filter and no answer: a model that declined, and answers when asked again.
 let refuseNext = {};
+// `cutNext: { __plain: k }` ends the next k prose calls at the token limit (finish_reason length) with half a piece:
+// a writer that ran out of room, and finishes when given more.
+let cutNext = {};
 // how many prose calls the current script has answered (`byTool.__plain`)
 let plainServed = 0;
 
@@ -52,6 +55,7 @@ const server = createServer((req, res) => {
       failNext = typeof parsed.failNext === 'number' ? parsed.failNext : 0;
       emptyNext = parsed.emptyNext && typeof parsed.emptyNext === 'object' ? { ...parsed.emptyNext } : {};
       refuseNext = parsed.refuseNext && typeof parsed.refuseNext === 'object' ? { ...parsed.refuseNext } : {};
+      cutNext = parsed.cutNext && typeof parsed.cutNext === 'object' ? { ...parsed.cutNext } : {};
       if (parsed.byTool) { byTool = parsed.byTool; } else { payload = parsed; byTool = null; }
       plainServed = 0;
       res.end('{"ok":true}'); return;
@@ -61,7 +65,8 @@ const server = createServer((req, res) => {
     count += 1; bodies.push(body);
     if (failNext > 0) { failNext -= 1; res.statusCode = 500; res.end('{"error":"scripted failure"}'); return; }
     { const key = JSON.parse(body || '{}')?.tools?.[0]?.function?.name ?? '__plain';
-      if (refuseNext[key] > 0) { refuseNext[key] -= 1; res.end(JSON.stringify({ choices: [{ finish_reason: 'content_filter', message: {} }], usage: { prompt_tokens: 10, completion_tokens: 0 } })); return; } }
+      if (refuseNext[key] > 0) { refuseNext[key] -= 1; res.end(JSON.stringify({ choices: [{ finish_reason: 'content_filter', message: {} }], usage: { prompt_tokens: 10, completion_tokens: 0 } })); return; }
+      if (cutNext[key] > 0) { cutNext[key] -= 1; res.end(JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: 'Half a piece, cut off where the' } }], usage: { prompt_tokens: 10, completion_tokens: 50 } })); return; } }
     // A CALL WITH NO TOOL IS A PIECE WRITTEN AS PROSE (the direct writer, `plain` requests): answered with text. Scripted
     // with `byTool: { __plain: [text, text, ...] }` (the first call gets the first text, and so on, the last repeating), or
     // a `when` whose answer is `{ text }`.
@@ -81,6 +86,9 @@ const server = createServer((req, res) => {
       const tool = JSON.parse(body || '{}')?.tools?.[0]?.function?.name;
       if (tool && byTool[tool] !== undefined) answer = byTool[tool];
     }
+    // THE CLAIM READING (core/direct/strength.ts) finds nothing unless a test scripts it, so a backend scripted for other
+    // calls reads a clean piece as read and clean, never as a check that could not run.
+    { const tool = JSON.parse(body || '{}')?.tools?.[0]?.function?.name; if (tool === 'emit_stronger' && !(byTool && byTool[tool] !== undefined)) answer = { found: [], notGiven: [], unsure: [] }; }
     { const tool = JSON.parse(body || '{}')?.tools?.[0]?.function?.name; if (tool && emptyNext[tool] > 0) { emptyNext[tool] -= 1; answer = {}; } }
     // THE STEP-CHECK READING (core/method/step-check.ts), unless a test scripts it: answered the way the step readers once
     // read a step's wording, from the JSON block the reading puts in its prompt. The readers are a test double here.

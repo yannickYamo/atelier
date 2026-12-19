@@ -19,7 +19,7 @@ import { planFor } from '../../core/plan/execution-plan.js';
 import type { EvalSummary } from '../../core/eval/summary.js';
 import { listEvals } from '../../core/state/eval-store.js';
 import type { StandardVersion, InferredItem, DirectRecord } from '../../core/state/canonical-state.js';
-import { afterPieceLines, type StoryFinding } from '../../core/eval/wording.js';
+import { afterPieceLines, SAID_UNREAD, type StoryFinding } from '../../core/eval/wording.js';
 import type { Span } from '../../core/observers/registry.js';
 import { inferredLines } from '../../core/loop/inferred.js';
 
@@ -210,7 +210,7 @@ export async function run(): Promise<void> {
     // a name or figure nothing given holds is said in the sentence it stands in (the run's list of sentences to check)
     const toCheck = ((result as { toCheck?: readonly unknown[] }).toCheck ?? []).map((x) => (typeof x === 'string' ? x : (x as { sentence?: string }).sentence ?? '')).filter(Boolean);
     const spans = new Map<string, readonly Pick<Span, 'text' | 'why'>[]>([...Object.entries((result as { brokenAt?: Record<string, Span[]> }).brokenAt ?? {}), ['specifics', toCheck.map((text) => ({ text, why: '' }))]]);
-    const direct = result.direct as Pick<DirectRecord, 'method' | 'revision' | 'style' | 'review' | 'given'> & { story?: StoryFinding } | undefined;
+    const direct = result.direct as Pick<DirectRecord, 'method' | 'revision' | 'style' | 'review' | 'given'> & { story?: StoryFinding & { readonly strength?: string } } | undefined;
     const length = (result.inferred ?? []).filter((item) => item.kind === 'length').map((item) => `Length: ${item.settled} for ${item.what.replace(/^the request asks for /, '')}.`);
     const method = direct?.revision && direct.method && direct.style?.on === 'piece' && direct.style.by === 'model'
       ? direct.style.found.filter((step) => step.kind === 'step' && step.held === false)
@@ -218,9 +218,12 @@ export async function run(): Promise<void> {
       : [];
     const review = direct?.review;
     const warning = review && !review.ran && review.why?.startsWith('the review could not run') ? ['Review couldn’t finish. This is the first draft.'] : [];
-    const lines = afterPieceLines(card.record, spans, result.invocationId, direct?.story ?? (direct?.given?.added ? { asked: false, answered: false, passed: false, present: null, added: direct.given.added } : null), [...warning, ...length, ...method]);
+    // A CHECK THAT DID NOT RUN IS NEVER A CHECK THAT FOUND NOTHING: where the reading of the piece against what was given
+    // could not be made, that is said first, and the piece is not left to read as checked.
+    const unread = direct?.given?.strength === 'unavailable' || direct?.story?.strength === 'unavailable' ? [SAID_UNREAD] : [];
+    const lines = afterPieceLines(card.record, spans, result.invocationId, direct?.story ?? (direct?.given?.added ? { asked: false, answered: false, passed: false, present: null, added: direct.given.added } : null), [...unread, ...warning, ...length, ...method]);
     if (!direct) for (const l of lines) console.log(l);
-    else if (warning.length) console.log(`${warning[0]} See details: atelier report ${result.invocationId}`);
+    else if (warning.length) console.log(`${[...unread, warning[0]].join('\n')} See details: atelier report ${result.invocationId}`);
     else if (lines.length > 1) console.log(lines.join('\n'));
     if (goes === 'PERSON') console.log(`Sent to a person: atelier rate ${result.invocationId} yes|no`);
   }

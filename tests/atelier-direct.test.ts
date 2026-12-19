@@ -10,6 +10,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as store from '../core/state/store.js';
+import { getEval } from '../core/state/eval-store.js';
+import { SAID_UNREAD } from '../core/eval/wording.js';
 import { catalogueOf, withinBudget, lexicalOrder, titleOf } from '../core/direct/pieces.js';
 import { PIECE_ROUTE, voiceOnly } from '../core/direct/route.js';
 import { piecesBlock, taskBlock, reviewAsk, rulesBlock, EDITS_SHOWN, RULES_SHOWN, DIRECT_POINTS_NOTE, ANSWERS_HEAD, VOICE_ONLY_NOTE } from '../core/direct/prompt.js';
@@ -91,10 +93,10 @@ describe('what the writer and the review are sent', () => {
     const edits = Array.from({ length: EDITS_SHOWN + 2 }, (_, i) => ({ before: `Old ${i}.`, after: i === 0 ? '' : `New ${i}.` }));
     const r = reviewAsk(' the draft ', { material: [{ name: 'n', text: 't' }], edits });
     expect(r).toContain('<draft>\nthe draft\n</draft>');
-    expect(r).toContain('Fix anything they would not write, any figure, name or story that does not come from the material and the task, and any claim made stronger than these support. Change only what needs changing; leave the rest of the draft as it is.');
+    expect(r).toContain('Fix anything they would not write, any figure, name or story that does not come from the material and the task, and any claim made stronger than these support (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped). Change only what needs changing; leave the rest of the draft as it is.');
     expect(r).toContain('- "Old 0." was cut'); expect(r).toContain('- "Old 1." became "New 1."');
     expect(r).not.toContain(`Old ${EDITS_SHOWN}.`);
-    expect(reviewAsk('d', { material: [] })).toContain('that does not come from the task, and any claim made stronger than it supports.');
+    expect(reviewAsk('d', { material: [] })).toContain('that does not come from the task, and any claim made stronger than it supports (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped).');
   });
 });
 
@@ -336,6 +338,69 @@ describe('a run through the binary, written the direct way', () => {
     expect(j.output).toBe(REVIEWED);
     expect(j.direct?.review).toEqual({ ran: false, why: 'its reply was not the piece (3 words against the draft\'s 32)' });
   }, 120_000);
+  it('a draft cut off at its token limit is written once more with twice the room, and the stop is on the record; a second stop ends the run with what it spent', async () => {
+    const s = await built();
+    const ask = 'Compare Logseq and Craft for my notes in about 300 words.';
+    let from = await mark();
+    await setBackend({ cutNext: { __plain: 1 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const j = jsonOf(s.run('invoke', '--skill', 'posts', ask, '--with', 'notes=notes.md', '--json', ...BACKEND()).out) as Out & { direct: { cutShort: { stage: string; limit: number; again: number }[] } };
+    expect(j.output).toBe(REVIEWED);
+    const sent = (await plainSince(from)).map((b) => b.max_tokens);
+    // the cut draft, the draft again at twice its limit, then the review
+    expect(sent[1]).toBe(sent[0]! * 2);
+    expect(j.direct.cutShort).toEqual([expect.objectContaining({ stage: 'draft', limit: sent[0], again: sent[1] })]);
+    // the stopped call is paid for and counted: three prose calls on the run's ledger
+    expect(getEval({ root: s.data, skillName: 'posts' }, j.invocationId)?.spend?.find((l) => l.purpose === 'writing')?.calls).toBe(3);
+    // stopped twice: the run ends, says so, and says what it spent
+    from = await mark();
+    await setBackend({ cutNext: { __plain: 2 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const twice = s.run('invoke', '--skill', 'posts', ask, '--with', 'notes=notes.md', '--json', ...BACKEND());
+    expect(twice.code).not.toBe(0);
+    expect(twice.out).toMatch(/stopped at the \d+-token limit/);
+    // the record of a run that stopped says what it spent and how long it ran
+    const head = JSON.parse(twice.out.slice(0, twice.out.indexOf('\n'))) as { state: string; costUsd: number; durationMs: number };
+    expect(head).toMatchObject({ state: 'ERROR', costUsd: expect.any(Number), durationMs: expect.any(Number) });
+    expect((await plainSince(from)).length).toBe(2);
+  }, 180_000);
+  it('a draft cut off under a limit the person set is written again within it, at low effort; a limit on the run\'s calls or spend is not passed to write it again', async () => {
+    const s = await built();
+    let from = await mark();
+    await setBackend({ cutNext: { __plain: 1 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const j = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--max-tokens', '4000', ...BACKEND()).out) as Out & { direct: { cutShort: { limit: number; again: number }[] } };
+    expect((await plainSince(from)).map((b) => b.max_tokens)).toEqual([4000, 4000, 4000]);
+    expect(j.direct.cutShort).toEqual([expect.objectContaining({ limit: 4000, again: 4000 })]);
+    // a limit that admits the cut draft and not a second prose call: the draft is not sent again, and the run stops
+    // (the scripted backend bills nothing, so the run's call limit stands in for its dollar cap: both are held where every call is paid)
+    const before = (await bodies()).slice(from).findIndex((b) => !b.tools?.length);
+    from = await mark();
+    await setBackend({ cutNext: { __plain: 1 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const capped = s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', '--json', '--max-calls', String(before + 1), ...BACKEND());
+    expect(capped.code).not.toBe(0);
+    expect((await plainSince(from)).length).toBe(1);
+  }, 180_000);
+  it('a long piece gets the calls its checks need unless the person set them; a claim reading that could not run is said under the piece', async () => {
+    const s = await built();
+    type Lim = Out & { direct: { limits: { maxCalls: number; remainingMs: number } } };
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED] } });
+    const long = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes in about 2,450 words.', '--with', 'notes=notes.md', '--json', ...BACKEND()).out) as Lim;
+    // widened by the top of the stated range, a little above 2,450 words
+    expect(long.direct.limits.maxCalls).toBeGreaterThanOrEqual(27);
+    expect(long.direct.limits.remainingMs).toBeGreaterThan(360_000);
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED] } });
+    const set = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes in about 2,450 words.', '--with', 'notes=notes.md', '--json', '--max-calls', '18', '--timeout-ms', '200000', ...BACKEND()).out) as Lim;
+    expect(set.direct.limits.maxCalls).toBe(18);
+    expect(set.direct.limits.remainingMs).toBeLessThanOrEqual(200_000);
+    // the claim reading answers with nothing usable: the piece is handed over, and the line under it says it was not checked
+    await setBackend({ emptyNext: { emit_stronger: 2 }, byTool: { __plain: [DRAFT, REVIEWED] } });
+    const unread = s.run('run', 'Compare Logseq and Craft for my notes.', '--skill', 'posts', '--with', 'notes=notes.md', ...BACKEND());
+    expect(unread.out).toContain(SAID_UNREAD);
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_stronger: { found: [], notGiven: [], unsure: [] } } });
+    const m0 = (await bodies()).length;
+    const read = s.run('run', 'Compare Logseq and Craft for my notes, read.', '--skill', 'posts', '--with', 'notes=notes.md', ...BACKEND());
+    expect(read.out).not.toContain(SAID_UNREAD);
+    // read as soon as the review is in, and not again on a piece nothing changed after it
+    expect((await bodies()).slice(m0).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(1);
+  }, 240_000);
   it('an answer belongs to the request and its notes: the same request over other notes is not told it', async () => {
     const s = await built({ ...FILES, 'other.md': 'Notes: Bear is paid and syncs through iCloud; Obsidian is free and local.' });
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR } });
@@ -367,6 +432,13 @@ describe('a run through the binary, written the direct way', () => {
     expect(r.err).toContain('  - record: What will you name?\n');
     expect(r.err).toContain('  To answer, run again with --answers "point=<letter or your words>,goal=<letter or your words>,record=<your words>".');
     expect(r.out).not.toContain('Only you can say');
+    // the closing checks take minutes on a long piece: the wait is said on the other stream, never in the piece
+    // the closing checks take minutes on a long piece: the engine says the wait on its other stream (atelier invoke, an
+    // agent), never in the piece; atelier run keeps its own stream to the outcome
+    const engine = both('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', ...BACKEND());
+    expect(engine.err).toContain('(checking the piece against what you gave, and its names and figures)');
+    expect(engine.out).not.toContain('(checking the piece');
+    expect(r.err).not.toContain('(checking the piece');
     const answered = both('run', 'Compare Logseq and Craft for my notes.', '--skill', 'posts', '--with', 'notes=notes.md', '--answers', 'point=a,goal=b,record=Our two shutdowns', ...BACKEND());
     expect(answered.err).not.toContain('Only you can say');
   }, 180_000);
@@ -716,12 +788,14 @@ describe('a run through the binary, written the direct way', () => {
     const lost = s.run('run', 'Compare Logseq and Craft for my notes, again.', '--skill', 'posts', '--with', 'notes=notes.md', '--claims', 'pattern', '--answers', STORY, ...BACKEND());
     expect(lost.out).toContain('Your story didn\'t make it into the piece: atelier fix "use my story about …"');
     expect(lost.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
-    // no story given: nothing is read for what was added
+    // no story given: the story is not read for what was added, and a short brief (a line of notes) is still read once
+    // against what was given, its findings listed apart from the story
     await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_editor_questions: EDITOR, emit_stronger: ADDED } });
     const m1 = await mark();
     const none = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft, with no story.', '--with', 'notes=notes.md', '--json', '--claims', 'pattern', ...BACKEND()).out);
-    expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(0);
+    expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger')).toHaveLength(1);
     expect((none.direct as unknown as { story: { added?: unknown } }).story.added).toBeUndefined();
+    expect((none.direct as unknown as { given: { strength: string } }).given.strength).toBe('read');
     // no story, and enough given to hold a piece to: read once, on the delivered piece, never told to the review, listed under it
     writeFileSync(join(s.proj, 'long.md'), `Notes: Logseq is local-first and free; Craft is paid and syncs through its own cloud.\n${'I use both for client work, and neither has lost a note of mine so far. '.repeat(9)}`);
     const m2 = await mark();
@@ -734,6 +808,75 @@ describe('a run through the binary, written the direct way', () => {
     for (const t of await plainSince(m2)) expect(textOf(t)).not.toContain('Check these passages against the author');
     const under = s.run('run', 'Compare Logseq and Craft from my long notes, again.', '--skill', 'posts', '--with', 'notes=long.md', '--claims', 'pattern', '--no-questions', ...BACKEND());
     expect(under.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
+  }, 180_000);
+
+  it('what the claim reading finds is mended once from what was given; a mend the reading still finds is put back and stays listed', async () => {
+    await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
+    const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    writeFileSync(join(s.proj, 'long.md'), `Notes: Logseq: local-first, no fee. Craft: a subscription, synced by its maker.\n${'I use both for client work, and neither has lost a note of mine so far. '.repeat(9)}`);
+    const WEEK = 'I ran both for a week on the same notes.'; const MENDED = 'I ran both on the same notes.';
+    // tied to words of the notes: a claim made other than them, so it is mended
+    const ADDED = { found: [{ sentence: WEEK, says: 'for a week', given: 'I use both for client work', how: 'a span the notes do not give' }], notGiven: [], unsure: [] };
+    const run = async (reread: unknown, ask: string) => {
+      await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_stronger: ADDED, emit_mends: { fixes: [{ sentence: WEEK, as: MENDED }] } }, when: [{ contains: MENDED, answer: reread }] });
+      const m = await mark();
+      const r = s.run('invoke', '--skill', 'posts', ask, '--with', 'notes=long.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND());
+      const j = jsonOf(r.out);
+      return { j: j as unknown as { output: string; direct: { mended?: unknown; given?: { added?: unknown } } }, calls: (await bodies()).slice(m) };
+    };
+    // the mend holds: the reading, run again on the paragraph that changed, finds nothing in it
+    const held = await run({ found: [], notGiven: [], unsure: [] }, 'Compare Logseq and Craft from my long notes.');
+    expect(held.j.output).toContain(MENDED); expect(held.j.output).not.toContain(WEEK);
+    expect(held.j.direct.mended).toEqual([{ sentence: WEEK, as: MENDED }]);
+    expect(held.j.direct.given?.added).toEqual([]);
+    const mends = held.calls.filter((b) => b.tools?.[0]?.function?.name === 'emit_mends').map(textOf);
+    expect(mends).toHaveLength(1);
+    expect(mends[0]).toContain(`- "${WEEK}" (for a week)`);
+    // only the changed paragraph is read again: two readings in all, the second of the mended sentence's paragraph
+    const reads = held.calls.filter((b) => b.tools?.[0]?.function?.name === 'emit_stronger').map(textOf);
+    expect(reads).toHaveLength(2); expect(reads[1]).toContain(MENDED); expect(reads[1]).not.toContain('# Logseq against Craft');
+    // the mend does not hold: the reading still finds it, so the sentence is put back and stays listed
+    const off = await run({ found: [], notGiven: [{ sentence: MENDED, says: 'the same notes', given: '', how: 'made up' }], unsure: [] }, 'Compare Logseq and Craft from my long notes, again.');
+    expect(off.j.output).toContain(WEEK);
+    expect(off.j.direct.mended).toBeUndefined();
+    expect(off.j.direct.given?.added).toEqual([{ sentence: WEEK, says: 'for a week' }]);
+    // a sentence that only adds what nothing given speaks to (a figure of the author's own, "round 2") is not mended toward
+    // notes that say nothing on it: no mend is asked for, it stands as written and stays listed
+    const ROUND = 'I ran both for round 2 of my notes.';
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED.replace(WEEK, ROUND)], emit_stronger: { found: [], notGiven: [{ sentence: ROUND, says: 'for round 2', given: '', how: 'made up' }], unsure: [] }, emit_mends: { fixes: [{ sentence: ROUND, as: 'I ran both on my notes.' }] } } });
+    const m = await mark();
+    const theirs = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft from my long notes, a third time.', '--with', 'notes=long.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND()).out) as unknown as { output: string; direct: { mended?: unknown; given?: { added?: unknown } } };
+    expect((await bodies()).slice(m).some((b) => b.tools?.[0]?.function?.name === 'emit_mends')).toBe(false);
+    expect(theirs.output).toContain(ROUND); expect(theirs.direct.mended).toBeUndefined();
+    expect(theirs.direct.given?.added).toEqual([{ sentence: ROUND, says: 'for round 2' }]);
+  }, 180_000);
+
+  it('long notes written as prose reach the writer as their facts; copying is never the review\'s; the author\'s rate of "isn\'t X, it\'s Y" is told to the writer', async () => {
+    await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
+    // pieces long enough for a rate to be counted on them (150 words and more)
+    const long = (t: string): string => `${t}\n${t.split('\n').slice(1).join('\n').repeat(3)}`;
+    const s = seed({ ...FILES, 'posts/compare-1.md': long(COMPARE(1)), 'posts/compare-2.md': long(COMPARE(2)), 'posts/essay.md': long(ESSAY) }, { ATELIER_CONTEXT_READER: 'scripted' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    const prose = Array.from({ length: 30 }, (_, i) => `Logseq kept every one of my ${i + 1} notebooks local and free, while Craft charged for syncing them through its own cloud.`).join(' ');
+    writeFileSync(join(s.proj, 'prose.md'), prose);
+    const lines = Array.from({ length: 30 }, (_, i) => `Logseq: notebook ${i + 1} kept local, free; Craft: paid sync through own cloud`);
+    await setBackend({ byTool: { __plain: [DRAFT, REVIEWED], emit_facts: { lines } } });
+    const m0 = await mark();
+    const out = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft from my notes.', '--with', 'notes=prose.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND()).out);
+    expect((out.direct as unknown as { notesAsFacts?: number }).notesAsFacts).toBe(30);
+    const [draft, review] = (await plainSince(m0)).map(textOf);
+    // the writer reads the facts, never the notes' sentences
+    expect(draft).toContain('Logseq: notebook 1 kept local, free; Craft: paid sync through own cloud');
+    expect(draft).not.toContain('kept every one of my 1 notebooks local and free');
+    // the rate of the contrastive verdict is among the rules the writer reads, before the draft
+    expect(draft).toMatch(/<rules>[\s\S]*contrastive verdicts[\s\S]*<\/rules>/);
+    // the review is never handed the copied stretches
+    expect(review).not.toContain('copied from the material');
+    // the same notes on the next run are the same lines, read once
+    const m1 = await mark();
+    s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft from my notes, again.', '--with', 'notes=prose.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND());
+    expect((await bodies()).slice(m1).filter((b) => b.tools?.[0]?.function?.name === 'emit_facts')).toHaveLength(0);
   }, 180_000);
 
   it('a fact only one of the author\'s pieces held is rewritten where it stands to state only what was given', async () => {

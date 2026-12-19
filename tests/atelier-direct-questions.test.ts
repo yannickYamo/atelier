@@ -2,7 +2,7 @@
 // Expected values are written out by hand.
 import { describe, it, expect } from 'vitest';
 import { EDITOR_QUESTIONS, editorNote, statedIn, INTENT_HEAD, type EditorInput } from '../core/direct/questions.js';
-import { taskBlock, reviewAsk, methodBlock, METHOD_SHOWN } from '../core/direct/prompt.js';
+import { taskBlock, reviewAsk, methodBlock, METHOD_SHOWN, writerRules } from '../core/direct/prompt.js';
 
 const INPUT: EditorInput = { request: 'Write a post on why founders should keep their own notes.', material: [{ name: 'notes', head: 'Founders lose context every time a tool shuts down.' }], method: 'End on the idea.', told: [] };
 const none = (ask: string, options: string[], def: string): Record<string, unknown> => ({ statedIn: 'NONE', quote: null, ask, options, default: def });
@@ -100,9 +100,33 @@ describe('what reaches the writer', () => {
     expect(methodBlock('x'.repeat(METHOD_SHOWN + 50)).length).toBeLessThan(METHOD_SHOWN + 200);
     expect(taskBlock({ material: [], task: 'T' })).toContain('The task:\n\n<task>\nT\n</task>');
   });
+  it('a required step at the end of a method longer than the writer is shown still reaches the writer, as a rule, and the review holds it', () => {
+    const LAST = 'Never name a competitor.';
+    const method = `${'Open on what the reader is stuck on, and say what it costs them.\n'.repeat(Math.ceil(METHOD_SHOWN / 60))}${LAST}`;
+    expect(method.length).toBeGreaterThan(METHOD_SHOWN);
+    const b = taskBlock({ material: [], task: 'Write it.', method, rules: [LAST, 'Open on what the reader is stuck on, and say what it costs them.'] });
+    // past the cut, the method no longer says it: it is listed with the rules, in the author's words
+    expect(b.slice(b.indexOf('<method>'), b.indexOf('</method>'))).not.toContain(LAST);
+    expect(b).toContain(`<rules>\n- ${LAST}\n</rules>`);
+    // a step inside the cut is not said twice
+    expect(b.slice(b.indexOf('<rules>'))).not.toContain('Open on what the reader');
+    // the review reads the same task block, rules included, and is told each one must hold
+    expect(reviewAsk('d', { material: [], method, rules: [LAST] })).toContain('anything that breaks one of the author\'s rules (each one must hold)');
+    // which rules are told: stated and required; a stated step past the cut even where it is not required; never a habit read off the pieces
+    const plan = [
+      { id: 'r1', statement: LAST, stated: true, role: 'HABIT' },
+      { id: 'r2', statement: 'Open on what the reader is stuck on, and say what it costs them.', stated: true, role: 'HABIT' },
+      { id: 'r3', statement: 'No em dashes.', stated: true, role: 'RULE' },
+      { id: 'r4', statement: 'Short paragraphs.', stated: false, role: 'HABIT' },
+      { id: 'r5', statement: 'Rarely "isn\'t X, it\'s Y".', stated: false, role: 'HABIT' },
+    ];
+    expect(writerRules(plan, method, new Set(['r5']))).toEqual([LAST, 'No em dashes.', 'Rarely "isn\'t X, it\'s Y".']);
+    // the same step inside a short method is the method's to say, and not told twice
+    expect(writerRules(plan, `Open on it.\n${LAST}`, new Set())).toEqual(['No em dashes.']);
+  });
   it('the review holds claims to the strength of what was given, the author\'s answers included where there are some', () => {
-    expect(reviewAsk('d', { material: [{ name: 'n', text: 't' }], answered: true })).toContain('does not come from the material, the author\'s answers and the task, and any claim made stronger than these support.');
-    expect(reviewAsk('d', { material: [] })).toContain('does not come from the task, and any claim made stronger than it supports.');
+    expect(reviewAsk('d', { material: [{ name: 'n', text: 't' }], answered: true })).toContain('does not come from the material, the author\'s answers and the task, and any claim made stronger than these support (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped).');
+    expect(reviewAsk('d', { material: [] })).toContain('does not come from the task, and any claim made stronger than it supports (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped).');
   });
   it('the review holds the draft to the method where there is one', () => {
     expect(reviewAsk('d', { material: [], method: 'End on the idea.' })).toContain('Fix anything they would not write, anything that goes against their method, any figure');

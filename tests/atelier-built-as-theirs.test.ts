@@ -91,7 +91,7 @@ describe('how the draft is built, counted against the author\'s own pieces', () 
   const theirs = buildOf([`# Title\n\n${Array(20).fill(long).join(' ')}\n\n${Array(20).fill(long).join(' ')}`]);
   it('counts headings under the title, words and short sentences', () => {
     const b = buildOf(['# Title\n\n## Part one\n\nShort one. Tiny. This is a sentence that runs on for a good many words before it stops.']);
-    expect(b).toEqual({ words: 18, headings: 1, sentences: 3, short: 2 });
+    expect(b).toEqual({ words: 18, headings: 1, sentences: 3, short: 2, long: 0, shortTop: 0, longTop: 0 });
     expect(theirs).toMatchObject({ headings: 0, sentences: 40, short: 0 });
   });
   it('says both counts where the draft has headings and short sentences the author does not', () => {
@@ -99,6 +99,33 @@ describe('how the draft is built, counted against the author\'s own pieces', () 
     const note = buildGapNote(buildOf([`# Title\n\n## One\n\n${para}\n\n## Two\n\n${para}`]), theirs);
     expect(note).toContain('The draft carries 2 headings under its title; the author\'s pieces above carry none.');
     expect(note).toContain('6 of the draft\'s 18 sentences are 6 words or fewer (33%); in the author\'s pieces above it is 0%.');
+    // the other end is the brake: joining short sentences keeps the long ones inside the author's range
+    expect(note).toContain('keeping sentences of 30 words or more at or under 4%.');
+  });
+  it('says the long end too, with the short end as its brake', () => {
+    const run = 'This sentence goes on and on, through one clause and then another, and then a third one, and it still keeps going for a good while longer here before it finally stops.';
+    const note = buildGapNote(buildOf([`# Title\n\n${Array(6).fill(run).join(' ')} ${Array(10).fill(long).join(' ')}`]), theirs);
+    expect(note).toContain('6 of the draft\'s 16 sentences are 30 words or more (38%); in the author\'s pieces above it is 0%. Split those where the author would');
+    expect(note).toContain('keeping sentences of 6 words or fewer at or under 4%.');
+  });
+  it('a draft out at both ends is told both, and neither is the other\'s brake', () => {
+    const run = 'This sentence goes on and on, through one clause and then another, and then a third one, and it still keeps going for a good while longer here before it finally stops.';
+    const note = buildGapNote(buildOf([`# Title\n\n${Array(5).fill(run).join(' ')} Not this. Not that. Just this. Or this. Then that. ${Array(5).fill(long).join(' ')}`]), theirs);
+    expect(note).toContain('5 of the draft\'s 15 sentences are 6 words or fewer');
+    expect(note).toContain('5 of the draft\'s 15 sentences are 30 words or more');
+    expect(note).not.toContain('keeping sentences');
+  });
+  it('the author\'s share and the most in one of their pieces are said as what they wrote', () => {
+    const punchy = `${Array(8).fill(long).join(' ')} Not this. Not that. Just this. ${long}`;
+    const theirsVaried = buildOf([`# A\n\n${Array(20).fill(long).join(' ')}`, `# B\n\n${punchy}`]);
+    const note = buildGapNote(buildOf([`# T\n\n${Array(4).fill(long).join(' ')} ${Array(8).fill('Not this.').join(' ')} ${Array(4).fill(long).join(' ')}`]), theirsVaried);
+    expect(note).toContain('in the author\'s pieces above it is 9%, and 25% in the one with the most.');
+  });
+  it('a share inside what one of the author\'s own pieces carries is theirs, and nothing is said', () => {
+    const punchy = `${Array(8).fill(long).join(' ')} Not this. Not that. Just this. ${Array(1).fill(long).join(' ')}`;
+    const theirsVaried = buildOf([`# A\n\n${Array(20).fill(long).join(' ')}`, `# B\n\n${punchy}`]);
+    expect(theirsVaried.shortTop).toBeCloseTo(3 / 12);
+    expect(buildGapNote(buildOf([`# Title\n\n${punchy}`]), theirsVaried)).toBe('');
   });
   it('says nothing where the draft is built as theirs, or where there is too little to count', () => {
     expect(buildGapNote(buildOf([`# Title\n\n${Array(12).fill(long).join(' ')}`]), theirs)).toBe('');

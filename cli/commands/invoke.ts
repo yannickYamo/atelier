@@ -363,11 +363,12 @@ export async function invoke(): Promise<void> {
   if (machine) console.log = (...a: unknown[]) => { console.error(...a); };
   // A RUN ASKED FOR JSON THAT STOPS BEFORE ITS RECORD IS WRITTEN still answers with one object: the record head, the
   // state ERROR, and why. Said on the way out, so a stop anywhere (a refusal, a provider that cannot be reached) is covered.
-  let why: string | null = null;
+  let why: string | null = null; const startedAt = Date.now();
   const err = console.error;
   const onExit = (code: number): void => {
     if (machine !== 'json' || jsonWritten || code === 0) return;
-    writeSync(1, `${JSON.stringify({ schema: RECORD_SCHEMA, state: 'ERROR', error: why ?? 'the run stopped before its record was written' })}\n`);
+    // what it had spent and how long it ran, so a run that stopped is counted at its cost, never at none
+    writeSync(1, `${JSON.stringify({ schema: RECORD_SCHEMA, state: 'ERROR', error: why ?? 'the run stopped before its record was written', costUsd: Number(processSpentUsd().toFixed(4)), durationMs: Date.now() - startedAt })}\n`);
   };
   if (machine === 'json') {
     console.error = (...a: unknown[]) => { const m = a.map(String).join(' '); if (m.startsWith('atelier: ')) why = m.slice('atelier: '.length).trim(); err(...a); };

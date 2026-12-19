@@ -46,6 +46,18 @@ export function rulesBlock(rules: readonly string[] | undefined): string {
 /** The most of the author's method the writer is shown, in characters. */
 export const METHOD_SHOWN = 12_000;
 
+/**
+ * THE AUTHOR'S RULES THE WRITER IS TOLD, in their words: what they stated and required, and the one cap read off their
+ * pieces (`cap`, how rarely they write "isn't X, it's Y"). A step of their method past what the writer is shown of it
+ * (METHOD_SHOWN) is told as a rule too, required or not: cut from the method, it was said nowhere.
+ */
+export function writerRules(plan: readonly { readonly id: string; readonly statement: string; readonly stated: boolean; readonly role: string }[], method: string, cap: ReadonlySet<string>): string[] {
+  const flat = (t: string): string => t.replace(/\s+/g, ' ').trim().toLowerCase();
+  const [all, seen] = [flat(method), flat(method.trim().slice(0, METHOD_SHOWN))];
+  const pastCut = (statement: string): boolean => all.includes(flat(statement)) && !seen.includes(flat(statement));
+  return plan.filter((r) => (r.stated && (r.role !== 'HABIT' || pastCut(r.statement))) || cap.has(r.id)).map((r) => r.statement);
+}
+
 /** WHICH SOURCE DECIDES, SAID ONCE: the method over the pieces, in this prompt and the installed skill alike. */
 export const methodDecides = (voice: 'author' | 'mine'): string => (voice === 'mine' ? 'Where my method and my pieces differ, my method decides.' : 'Where the method and the pieces differ, the method decides.');
 
@@ -62,7 +74,8 @@ export function taskBlock(x: Pick<DirectInput, 'material' | 'task' | 'rules' | '
     ? `The material for this piece. A note marked for one use or one kind of piece is used only there.\n\n${x.material.map((m) => `<material name="${m.name}">\n${m.text.trim()}\n</material>`).join('\n\n')}\n\n${x.points ? `${x.points === 'quotes' ? DIRECT_POINTS_QUOTES_NOTE : DIRECT_POINTS_NOTE}\n\n` : ''}`
     : '';
   const flat = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
-  const inMethod = flat(x.method ?? '');
+  // a rule is left out only where the method the writer is SHOWN says it: one past the cut would vanish from both
+  const inMethod = flat((x.method ?? '').trim().slice(0, METHOD_SHOWN));
   const rules = (x.rules ?? []).filter((r) => !inMethod.includes(flat(r)) || !inMethod);
   const settled = x.settled?.trim() ? `${x.settled.trim()}\n\n` : '';
   const intent = x.intent?.trim() ? `${x.intent.trim()}\n\n` : '';
@@ -94,7 +107,7 @@ export function lengthAsk(piece: string, words: number, instruction: string): st
 ${piece.trim()}
 </draft>
 
-It is ${words} words. ${instruction} Cut repetition, or expand points that what was given already supports, until it fits. Change nothing else: its voice, its order, its facts and the author's own account stay as they are.
+It is ${words} words. ${instruction} Cut repetition until it fits; never shorten a sentence by cutting what it says. Change nothing else: its voice, its order, its facts and the author's own account stay as they are.
 
 Return only the full piece, in Markdown, starting with its title if it has one.`;
 }
@@ -153,7 +166,7 @@ export function reviewAsk(draft: string, x: Pick<DirectInput, 'material' | 'edit
 ${draft.trim()}
 </draft>
 
-Read it as the author of the pieces above would. Fix anything they would not write${x.method?.trim() ? ', anything that goes against their method' : ''}${rulesBlock(x.rules) ? ', anything that breaks one of the author\'s rules (each one must hold)' : ''}, any figure, name or story that does not come from ${sources}${x.noStory ? ' (the author gave no story of their own: take out anything told as something they or their team lived, did, saw, measured or said that is not given)' : ''}${x.storyGiven ? ' (the author\'s story is theirs as they told it: take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say; and any other sentence saying what the author or their team did, saw, heard, thought, felt, used to do or have often seen that is not given is put as the general case or as the reader\'s, or taken out)' : ''}, and any claim made stronger than ${from.length > 1 ? 'these support' : 'it supports'}. Change only what needs changing; leave the rest of the draft as it is.${x.revision ? ' Preserve the source draft’s argument, sequence and personal facts. Keep distinctive wording where it suits the voice. Adjust phrasing, including unnecessary first person, while keeping who actually did what clear.' : ''}${x.length ? ` ${x.length} Cut repetition or expand supported points as needed. Preserve the required points${x.noStory ? '' : ' and the facts of the author’s story'}.` : ''}${corrections}${x.style?.trim() ? `\n\n${x.style.trim()}` : ''}
+Read it as the author of the pieces above would. Fix anything they would not write${x.method?.trim() ? ', anything that goes against their method' : ''}${rulesBlock(x.rules) ? ', anything that breaks one of the author\'s rules (each one must hold)' : ''}, any figure, name or story that does not come from ${sources}${x.noStory ? ' (the author gave no story of their own: take out anything told as something they or their team lived, did, saw, measured or said that is not given)' : ''}${x.storyGiven ? ' (the author\'s story is theirs as they told it: take out any event, person, number, result, reaction, feeling or habit of theirs added to it that they did not say; and any other sentence saying what the author or their team did, saw, heard, thought, felt, used to do or have often seen that is not given is put as the general case or as the reader\'s, or taken out)' : ''}, and any claim made stronger than ${from.length > 1 ? 'these support' : 'it supports'} (work given as planned, in progress, tried or built to do something said as done or as what it does; a hedge or a limit dropped). Change only what needs changing; leave the rest of the draft as it is.${x.revision ? ' Preserve the source draft’s argument, sequence and personal facts. Keep distinctive wording where it suits the voice. Adjust phrasing, including unnecessary first person, while keeping who actually did what clear.' : ''}${x.length ? ` ${x.length} Cut repetition where it is long. Where it is short, add only a point the material gives that the draft leaves out; never make a sentence longer to add words. Preserve the required points${x.noStory ? '' : ' and the facts of the author’s story'}.` : ''}${corrections}${x.style?.trim() ? `\n\n${x.style.trim()}` : ''}
 
 Return only the full revised piece, in Markdown, starting with its title if it has one.`;
 }
