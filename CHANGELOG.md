@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-19
+
 - A sentence that says more than you gave, or something different from it, is now corrected before the piece reaches you: it is rewritten once from your notes, and the correction is kept only where it then reads true to them and breaks none of your rules. A sentence whose notes can be read two ways stays as written and is listed under the piece. The record carries what was corrected as `direct.mended`.
 - A short brief with facts in it ("the beta is planned for March; pricing is not approved") is held to them too, not only long notes, whatever its length.
 - What your notes say not to name, share or mention is held: a sentence that names it anyway is listed under the piece and rewritten from your notes.
