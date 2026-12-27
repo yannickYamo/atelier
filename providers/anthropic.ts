@@ -67,6 +67,14 @@ export function accountRefusal(status: number | undefined, body: string, request
 const noForcedChoice = new Set<string>();
 const fixedSampling = (model: string): boolean => /^claude-(?:fable-5-2|(?:sonnet|opus|haiku)-5-5)(?:[-.:]|$)/i.test(model);
 const alwaysAdaptive = (model: string): boolean => /^claude-(?:fable-5-2|opus-5-5)(?:[-.:]|$)/i.test(model);
+/**
+ * ROOM TO THINK. A model whose thinking cannot be turned off spends it out of `max_tokens`: a reading sized for its answer
+ * alone (400 tokens for which sentences a fix is about) was cut before the answer, and the reader was reported as failed.
+ * The caller's limit stays the limit on the answer it sized; the thinking gets its own room on top. A ceiling, not a
+ * target: a model that thinks little is billed for what it writes.
+ */
+export const THINKING_ROOM = 8000;
+const roomFor = (model: string): number => (alwaysAdaptive(model) ? THINKING_ROOM : 0);
 /** Models that rejected a `temperature` setting: asked once, then called without one. */
 const noTemperature = new Set<string>();
 /** Models that refused `output_config.effort`: a prose call to them is sent without it, once known. */
@@ -219,6 +227,7 @@ export class AnthropicInferenceClient implements InferenceClient {
     try {
       res = await this.client.messages.stream({
         model: this.modelId,
+        // a piece asked for as prose is sized by its caller with the thinking in mind (and may be capped by the person): no room is added
         max_tokens: req.maxTokens,
         ...(temperature === undefined ? {} : { temperature }),
         ...(plain.effort && !noEffort.has(this.modelId) ? { output_config: { effort: plain.effort } } : {}),
@@ -255,7 +264,7 @@ export class AnthropicInferenceClient implements InferenceClient {
     const temperature = fixedSampling(this.modelId) || noTemperature.has(this.modelId) ? undefined : req.temperature ?? this.defaultTemperature;
     return this.client.messages.create({
       model: this.modelId,
-      max_tokens: req.maxTokens,
+      max_tokens: req.maxTokens + roomFor(this.modelId),
       // eslint-disable-next-line @typescript-eslint/no-deprecated -- older models and gateways take it; a refusal is caught and remembered (noTemperature)
       ...(temperature === undefined ? {} : { temperature }),
       // `between_tools` is what the newest models take for thinking off; the SDK's type lags the API, so it is cast

@@ -893,6 +893,8 @@ export interface InvocationRecord {
     readonly spans: readonly { readonly before: string; readonly after: string }[]; readonly removed: readonly string[];
     readonly reintroduced: { readonly found: readonly string[]; readonly rewritten: number; readonly keptAsItWas: number };
     readonly unchanged?: readonly { readonly id: number; readonly why: string }[]; readonly restored?: readonly string[];
+    /** an addition ("put that sentence back"): the sentence it was placed after, 0 for before the first */
+    readonly added?: { readonly after: number };
     /** what the writer was told of earlier asks: the person's earlier words about the piece, and the sentences an earlier fix had written (cli/fix-in-place.ts) */
     readonly earlier?: { readonly asked: boolean; readonly retried: readonly number[] } };
   /** WHAT EARLIER FIXES OF THIS PIECE TOOK OUT, read on a run that wrote it again whole: how many stretches, and which came back (core/loop/corrections.ts). */

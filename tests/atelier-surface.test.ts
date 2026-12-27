@@ -72,8 +72,9 @@ export function readings(): string[] {
 const HELD = {
 // 17 Dec 2026 (closing pass, the owner's go): +25 lines and +17 on verify's side, no new reading. A long piece gets the time and calls its checks need (they had been refused once the draft and review spent the default), and a claim reading that could not run is said under the piece.
 // 18 Dec 2026 (field feedback): +5 lines. The claim reading starts on the piece as reviewed, beside the checks of names and figures, and the wait is said; planned work said as done is named to the review.
-  'cli/direct.ts': { files: 148, lines: 35470 },
-  'cli/commands/verify.ts': { files: 123, lines: 30800 },
+// 27 Dec 2026 (the owner's go, after a field run): +11 lines on both sides, no new reading and no new check. A reading on a model that always thinks is sent room for the thinking above its answer (it was cut off and reported as a reader that failed), and a sentence carrying the person's own notes is never dropped as talk of the piece's making.
+  'cli/direct.ts': { files: 148, lines: 35481 },
+  'cli/commands/verify.ts': { files: 123, lines: 30811 },
 } as const;
 const READINGS_HELD = 43;
 

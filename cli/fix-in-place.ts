@@ -7,9 +7,10 @@
 // (sentences changed of total, every span's before and after). Where the reading says the words are about the whole
 // piece, or no model can read them, nothing happens here and the run writes the piece again whole, as it always did.
 //
-// THE SENTENCES IT WROTE ARE READ AS A RUN'S ARE (core/loop/own-words.ts): one that talks about the piece's own making,
-// leaves a slot or names someone nothing given holds is written again or dropped, and listed beside the piece
-// (`inferred`). Only the sentences the fix wrote are open to it: every other sentence stays word for word.
+// THE SENTENCES IT WROTE ARE READ AS A RUN'S ARE (core/loop/own-words.ts), AND WHAT THE PERSON ASKED FOR IS THEIRS: one
+// that leaves a slot or names someone nothing given holds is written again; one read as talk about the piece's own
+// making is listed beside the piece and left as written. The person asked for that sentence a moment ago and reads the
+// diff: a reading never deletes or rewords it. Only the sentences the fix wrote are open: every other stays word for word.
 //
 // What each fix removes is kept on its record (core/loop/corrections.ts): the next fix of the piece, or a run that writes
 // it again whole, may not bring it back.
@@ -22,7 +23,7 @@ import type { InferenceClient } from '../core/inference/client.js';
 import { processSpentUsd } from '../core/inference/client.js';
 import { readContext } from '../core/inference/reading.js';
 import { readingAs } from '../core/inference/step-guard.js';
-import { readOwnWords, withOwnWords, ownWordsNote, listable, type OwnWordsFix } from '../core/loop/own-words.js';
+import { readOwnWords, withOwnWords, applyOwnWords, ownWordsNote, listable, type OwnWordsFix } from '../core/loop/own-words.js';
 import { inferredItems, inferredLines } from '../core/loop/inferred.js';
 import { acts, type VerifyReport } from '../core/observers/verify.js';
 import { FIX_SCOPE, askedBack, fixSpans, fixUnitsOf, sentenceDiff, unchangedWhy, type Earlier } from '../core/loop/surgical-fix.js';
@@ -99,20 +100,31 @@ async function ownWordsOfFix(text: string, written: readonly string[], from: { g
     { spentUsd: 0, capUsd: 0.05, maxCalls: 1 });
   if (read.by !== 'model') return none(read.why ?? 'the reading could not be made');
   const left = listable(read.value.dropped);
-  const found = read.value.fixes;
+  // WHAT THE PERSON ASKED FOR IS NEVER TAKEN BACK BY A READING: talk of the piece's own making is listed, not changed
+  const making = read.value.fixes.filter((f) => !f.kind || f.kind === 'making');
+  left.push(...making.map((f) => ({ sentence: f.sentence, why: ASKED_FOR })));
+  const found = read.value.fixes.filter((f) => !making.includes(f));
   if (!found.length) return { text, fixes: [], left, note: '', checked: true };
   const broken = (r: VerifyReport | null): Set<string> => new Set((r?.checked ?? []).filter((x) => acts(x) && x.result.verdict === 'VIOLATED').map((x) => x.requirementId));
   const held = broken(await recheck(text));
   const holds = async (t: string): Promise<boolean> => [...broken(await recheck(t))].every((id) => held.has(id));
   let out = text; const fixes: OwnWordsFix[] = [];
-  const all = withOwnWords(out, found, written);
-  if (await holds(all)) { out = all; fixes.push(...found); }
-  else for (const f of found) {
-    const one = withOwnWords(out, [f], written);
-    if (one !== out && await holds(one)) { out = one; fixes.push(f); } else left.push({ sentence: f.sentence, why: 'the text with the rewrite breaks a rule that held before' });
+  // ONLY A CHANGE THAT WAS MADE IS SAID AS MADE: a finding that could not be placed is listed as left
+  const all = applyOwnWords(out, found, written);
+  if (await holds(all.text)) {
+    out = all.text; fixes.push(...all.applied);
+    left.push(...found.filter((f) => !all.applied.includes(f)).map((f) => ({ sentence: f.sentence, why: 'it could not be placed in the sentences this fix wrote' })));
+  } else for (const f of found) {
+    // each is placed in the passages as they now stand (an earlier one of these may have changed the passage it is in)
+    const open = written.map((w) => (out.includes(w) ? w : fixes.reduce((t, x) => withOwnWords(t, [x]), w)));
+    const one = withOwnWords(out, [f], open);
+    if (one !== out && await holds(one)) { out = one; fixes.push(f); } else left.push({ sentence: f.sentence, why: one === out ? 'it could not be placed in the sentences this fix wrote' : 'the text with the rewrite breaks a rule that held before' });
   }
   return { text: out, fixes, left, note: fixes.length ? ownWordsNote(fixes) : '', checked: true };
 }
+
+/** Why a sentence read as talk about the piece's own making stands in a fix: the person asked for it. */
+export const ASKED_FOR = 'you asked for this sentence, so it is left as written';
 
 /** Two short lines a person reads of one span changed. */
 const shown = (s: string): string => { const one = s.replace(/\s+/g, ' ').trim(); return one.length > 160 ? `${one.slice(0, 157)}…` : one || '(cut)'; };
@@ -143,34 +155,52 @@ export async function fixInPlace(c: FixInPlace): Promise<{ output: string; json:
   // WHAT THE PERSON ASKS BACK, quoting it, is theirs again: no longer kept out of this fix or any later one.
   const kept = removedOfPiece(c.L, of); const restored = askedBack(instruction, kept, piece, ownText);
   const removed = kept.filter((x) => !restored.includes(x));
-  const budget = { spentUsd: 0, capUsd: numericFlag('--cap', 1), maxCalls: numericFlag('--max-calls', 2 * ids.length + 2) };
+  const budget = { spentUsd: 0, capUsd: numericFlag('--cap', 1), maxCalls: numericFlag('--max-calls', 3 * ids.length + 2) };
   const earlier = earlierOfPiece(c.L, of, instruction);
-  const r = await fixSpans(c.writer(), budget, piece, ids, instruction, removed, { material: c.materialText, own: ownText }, earlier);
+  // AN ADDITION ("put that sentence back") goes beside the sentence the reading placed it after: nothing else is written
+  const after = scope.value.after;
+  const r = await fixSpans(c.writer(), budget, piece, ids, instruction, removed, { material: c.materialText, own: ownText, ...(after === undefined ? {} : { after }) }, earlier);
   // A PROVIDER OR BUDGET ERROR on the spans: nothing was spliced, and the piece is written again whole, said.
   if (r.error) { c.say(`The sentences you named could not be written (${r.error}), so the piece is written again whole.`); return null; }
   // A span given back word for word changed nothing: it is not shown or recorded as a change (it is said below, with why).
   const written = r.applied.filter((a) => a.before.trim() !== a.after.trim());
   // THE CHECKS, made once: the own-words step is kept on them, and the whole piece is checked on them after
+  // WHAT THIS FIX BROUGHT BACK is the person's again (their words now are the last): not held against the piece, here or later
+  const broughtBack = r.back.length ? removed.filter((x) => reintroducedRuns(r.text, [x], piece, ownText).length > 0) : [];
+  const keptOut = removed.filter((x) => !broughtBack.includes(x));
   const checks = { ...checksFor(c.L, { material: c.materialText, task: c.asked, context: { request: c.asked, material: c.material }, guardClaims: !argv.includes('--allow-unsourced') }),
-    ...(removed.length ? { removed: { phrases: removed, previous: piece, own: ownText } } : {}) };
+    ...(keptOut.length ? { removed: { phrases: keptOut, previous: piece, own: ownText } } : {}) };
   // what was given: what the person asked of this fix, the request the piece was written for, its material, and the
   // author's own words (a name the person used in any of them is theirs)
   const given = [instruction, prev.input, c.materialText].filter(Boolean).join('\n\n');
-  const own = await ownWordsOfFix(r.text, written.map((a) => a.after), { given, own: ownText }, model, (t) => checkDraftAsync(c.name, c.std, t, checks).catch(() => null));
+  const own = await ownWordsOfFix(r.text, r.added !== undefined ? [r.added] : written.map((a) => a.after), { given, own: ownText }, model, (t) => checkDraftAsync(c.name, c.std, t, checks).catch(() => null));
   const text = own.text;
   const diff = sentenceDiff(piece, text, ids);
   const spans = written.map((a) => ({ before: a.before, after: own.fixes.length ? withOwnWords(a.after, own.fixes) : a.after })).reverse();
   const removedNow = removedStretches(spans, text);
   const named = ids.length === 1 ? `sentence ${ids[0]}` : `sentences ${ids.join(', ')}`;
-  const lines: string[] = [`Changed ${diff.changed} of ${diff.total} sentences (${scope.by === 'code' ? 'you named' : 'your words were read as about'} ${named}); ${diff.outside === 0 ? 'nothing outside them changed' : `${diff.outside} outside them changed`}.`];
+  const lines: string[] = [];
+  const outside = diff.outside === 0 ? 'nothing outside them changed' : `${diff.outside} outside them changed`;
+  // WHAT DID NOT HAPPEN IS SAID FIRST: a fix that made one of three asked changes never opens on what it changed
+  const notMade = r.targets.length - written.length;
+  if (after !== undefined) {
+    const where = after === 0 ? 'before the first sentence' : `after sentence ${after}`;
+    lines.push(!written.length ? `Nothing was added ${where} (why is below).`
+      : `Added what you asked ${where}; ${diff.outside === 0 ? 'nothing else changed' : `${diff.outside} other sentence(s) changed`}.`);
+  } else {
+    if (notMade > 0) lines.push(`${written.length} of the ${r.targets.length} passages your words are about ${written.length === 1 ? 'was' : 'were'} changed; ${notMade} could not be, and ${notMade === 1 ? 'stands' : 'stand'} as before (why is below).`);
+    lines.push(`Changed ${diff.changed} of ${diff.total} sentences (${scope.by === 'code' ? 'you named' : 'your words were read as about'} ${named}); ${outside}.`);
+  }
   for (const s of spans) lines.push(`  - ${shown(s.before)}`, `  + ${shown(s.after)}`);
-  // A NAMED SENTENCE THAT STILL STANDS AS IT WAS is said with why, never passed over (its span kept, or given back word for word).
-  const unchanged = unchangedWhy(diff.unchangedNamed, r.targets, r.reverted);
+  // A NAMED SENTENCE THAT STILL STANDS AS IT WAS is said with why, never passed over (its span kept, or given back word for
+  // word). The sentence an addition stands beside is meant to stand: it is not one of them.
+  const unchanged = after !== undefined && written.length ? [] : unchangedWhy(diff.unchangedNamed, r.targets, r.reverted);
   for (const u of unchanged) lines.push(`Sentence ${u.id}, which your words are about, is as it was: ${u.why}.`);
   if (r.retried.length) lines.push(`${r.retried.length === 1 ? `Sentence ${r.retried[0]} was` : `Sentences ${r.retried.join(', ')} were`} written again for you before; the writer was shown that try and what you asked then.`);
   if (restored.length) lines.push(`You asked for wording an earlier fix took out, so it may come back: ${restored.map((x) => `"${shown(x)}"`).join(', ')}.`);
   if (r.reintroduced.found.length) lines.push(`Wording an earlier fix took out came back in ${r.reintroduced.rewritten} span(s) and was written again${r.reintroduced.keptAsItWas ? `; ${r.reintroduced.keptAsItWas} span(s) brought it back again and were kept as they were` : ''}: ${r.reintroduced.found.map((x) => `"${shown(x)}"`).join(', ')}.`);
-  else if (removed.length) lines.push(`Nothing earlier fixes of this piece took out (${removed.length} stretch(es)) came back.`);
+  else if (removed.length && !broughtBack.length) lines.push(`Nothing earlier fixes of this piece took out (${removed.length} stretch(es)) came back.`);
+  if (broughtBack.length) lines.push(`Wording an earlier fix took out is back, because what you asked now brought it: ${broughtBack.map((x) => `"${shown(x)}"`).join(', ')}.`);
   if (own.note) lines.push(own.note);
   lines.push(...inferredLines(inferredItems({ ownWords: own.fixes, ownWordsLeft: own.left })));
   if (!own.checked && own.why && own.why !== 'the fix wrote no sentence') lines.push(`The sentences written were not read for talk about the piece's own making: ${own.why}.`);
@@ -186,14 +216,14 @@ export async function fixInPlace(c: FixInPlace): Promise<{ output: string; json:
     account.push(b.measured ? `Your range: ${b.inBand} of ${b.measured} of your counted features inside it (before the fix: ${a.inBand} of ${a.measured}).` : 'Your range: none of your counted features steer on this skill yet.');
   }
   const at = new Date().toISOString();
-  const back = removed.length ? reintroducedRuns(text, removed, piece, ownText).map((x) => x.text) : [];
+  const back = keptOut.length ? reintroducedRuns(text, keptOut, piece, ownText).map((x) => x.text) : [];
   const rec: InvocationRecord = { ...prev, invocationId: `i${sha(`${c.sv.skillVersionHash}|fix|${prev.invocationId}|${instruction}|${at}`).slice(0, 10)}`, at,
     provenance: 'FIX_EVALUATION', outputHash: sha(text), output: text, repair: undefined, selection: undefined,
     // A fix composes no repair chain: the invoking run's profile and route (core/loop/route.ts) are that run's, not this record's.
     settings: prev.settings ? (({ profile: _profile, route: _route, ...kept }) => kept)(prev.settings) : undefined,
     work: r.work.every((w) => w.delimited) ? { delimited: true, ...(r.work.some((w) => w.outside) ? { outside: r.work.map((w) => w.outside ?? '').filter(Boolean).join('\n\n').slice(0, 2000) } : {}) } : { delimited: false },
-    fix: { of, from: prev.invocationId, instruction, by: scope.by, sentences: ids, diff: { total: diff.total, changed: diff.changed, outside: diff.outside }, spans, removed: removedNow, reintroduced: r.reintroduced, ...(unchanged.length ? { unchanged } : {}), ...(restored.length ? { restored } : {}), ...(earlier.asked || r.retried.length ? { earlier: { asked: Boolean(earlier.asked), retried: r.retried } } : {}) },
-    ...(removed.length ? { corrections: { removed: removed.length, reintroduced: back } } : {}),
+    fix: { of, from: prev.invocationId, instruction, by: scope.by, sentences: ids, diff: { total: diff.total, changed: diff.changed, outside: diff.outside }, spans, removed: removedNow, reintroduced: r.reintroduced, ...(unchanged.length ? { unchanged } : {}), ...(restored.length || broughtBack.length ? { restored: [...restored, ...broughtBack] } : {}), ...(after === undefined ? {} : { added: { after } }), ...(earlier.asked || r.retried.length ? { earlier: { asked: Boolean(earlier.asked), retried: r.retried } } : {}) },
+    ...(keptOut.length ? { corrections: { removed: keptOut.length, reintroduced: back } } : {}),
     ...(own.fixes.length || own.left.length ? { inferred: inferredItems({ ownWords: own.fixes, ownWordsLeft: own.left }) } : {}) };
   store.putInvocation(c.L, rec);
   const spent = Math.max(budget.spentUsd, processSpentUsd() - spentBefore);

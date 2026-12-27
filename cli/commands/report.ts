@@ -203,7 +203,9 @@ export function traceOf(rec: InvocationRecord): [string, string[]][] {
     `changed ${rec.fix.diff.changed} of ${rec.fix.diff.total} sentences; ${rec.fix.diff.outside} outside the sentences named`,
     ...rec.fix.spans.flatMap((x) => [`- ${x.before.replace(/\s+/g, ' ').slice(0, 100)}`, `+ ${x.after.replace(/\s+/g, ' ').slice(0, 100) || '(cut)'}`]),
     ...(rec.fix.removed.length ? [`took out: ${rec.fix.removed.map((x) => `"${x.slice(0, 60)}"`).join(', ')}`] : []),
-    ...(rec.fix.reintroduced.found.length ? [`brought back what an earlier fix took out, and written again: ${rec.fix.reintroduced.found.map((x) => `"${x.slice(0, 60)}"`).join(', ')}`] : [])]]);
+    ...(rec.fix.reintroduced.found.length ? [`the writer brought back what an earlier fix took out, and was asked again without it: ${rec.fix.reintroduced.found.map((x) => `"${x.slice(0, 60)}"`).join(', ')}`] : []),
+    ...(rec.fix.restored?.length ? [`back in the piece, by what was asked: ${rec.fix.restored.map((x) => `"${x.slice(0, 60)}"`).join(', ')}`] : []),
+    ...(rec.fix.added ? [`an addition, placed ${rec.fix.added.after === 0 ? 'before the first sentence' : `after sentence ${rec.fix.added.after}`}`] : [])]]);
   if (rec.corrections) out.push(['what earlier fixes took out', [`${rec.corrections.removed} stretch(es) kept out; brought back: ${rec.corrections.reintroduced.length ? rec.corrections.reintroduced.map((x) => `"${x.slice(0, 60)}"`).join(', ') : 'none'}`]]);
   if (f) out.push(['release', [`${f.release ?? 'none (the run overrode its release)'} · profile ${f.profileHash ?? 'none'}`,
     ...(f.settings ? [`ran: ${f.settings.drafts} draft(s), ${f.settings.editBudget} sentence rewrite(s), ${f.settings.retrievalK} passage(s), ${f.settings.notesCap} note(s)${f.settings.diversity ? ', drafts made to differ' : ''}`] : []),

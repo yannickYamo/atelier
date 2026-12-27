@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- In `atelier fix`, what you ask for is yours. A sentence a fix wrote for you is no longer reworded or dropped because it reads as being about the piece's own making: what was seen is listed under the piece, and the sentence stands.
+- In a run, a sentence carrying your own notes' words is never dropped as "about its own making". A sentence about your work, career or tools, told to the reader as the subject of the piece, is left alone.
+- A change is reported only where the piece carries it. Two findings in one rewritten passage are both made; one that could not be placed is listed as not made.
+- A fix that could not make every change you asked for says so on its first line ("1 of the 2 passages your words are about was changed"), before anything it did change.
+- Wording an earlier fix took out no longer blocks a later one. The writer is asked once to do without it; where what you ask now still brings it, the sentence is written, the wording is named as back, and later fixes stop keeping it out.
+- A repeated word where a rewritten passage joins the next sentence gets one more try, told what repeats, instead of the passage being given back unchanged.
+- "Add a sentence after the second paragraph" and "put that sentence back" place one sentence beside the sentence it follows. Every other sentence stays word for word; before, the whole piece was written again.
+- `atelier fix --undo` goes back to the version before the last fix and shows it. What you say next is about that version.
+- A reading on a model that always thinks (Claude Opus 5.5, Claude Fable 5.2) has room for the thinking on top of its answer, so a short reading is no longer cut off and reported as a reader that failed.
+
 ## [1.2.0] - 2026-12-19
 
 - A sentence that says more than you gave, or something different from it, is now corrected before the piece reaches you: it is rewritten once from your notes, and the correction is kept only where it then reads true to them and breaks none of your rules. A sentence whose notes can be read two ways stays as written and is listed under the piece. The record carries what was corrected as `direct.mended`.

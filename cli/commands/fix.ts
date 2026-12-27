@@ -69,7 +69,9 @@ interface LastRun { readonly invocationId: string; readonly skillName: string; r
   /** the settings the run was written under, as typed, and the skill version that wrote it; absent from a run made before these were kept */
   readonly settings?: readonly string[]; readonly skillVersion?: string;
   /** set when the last run was itself a piece written again: the run first complained about, and everything said of it so far */
-  readonly correcting?: { readonly of: string; readonly complaints: readonly string[] } }
+  readonly correcting?: { readonly of: string; readonly complaints: readonly string[] };
+  /** set by a fix of the piece: the pointer as it stood before that fix, which `atelier fix --undo` puts back */
+  readonly previous?: LastRun }
 export type FixRoute = 'THIS_OUTPUT' | 'EVERY_RUN' | 'EVALUATION';
 /** The words that say the skill itself should change: said outright, or by answering a question an earlier `fix` asked. */
 const ALWAYS = ['--always', '--add', '--pick', '--skip', '--invocation'];
@@ -165,10 +167,26 @@ function thisOutputAgain(L: store.StoreLayout, name: string, inv: InvocationReco
   const pointer = runFile('last-invocation.json');
   if (existsSync(pointer)) {
     const now = readJson<LastRun>(pointer, { what: 'the last invocation', requireKeys: ['invocationId', 'skillName'] });
-    if (now.invocationId !== last.invocationId) writeAtomic(pointer, JSON.stringify({ ...now, asked: last.asked, with: last.with ?? [], correcting: { of: inv.invocationId, complaints } }, null, 1));
+    if (now.invocationId !== last.invocationId) writeAtomic(pointer, JSON.stringify({ ...now, asked: last.asked, with: last.with ?? [], correcting: { of: inv.invocationId, complaints }, previous: last }, null, 1));
   }
-  console.log(`\nOnly this piece changed. To write every piece this way from now on: atelier fix ${JSON.stringify(complaint)} --always`);
+  console.log(`\nOnly this piece changed. To go back to the version before: atelier fix --undo. To write every piece this way from now on: atelier fix ${JSON.stringify(complaint)} --always`);
   process.exitCode = r.status ?? 1;
+}
+
+/**
+ * BACK ONE FIX. Every version of a piece is on record, so a fix that lost something is never the end of it: the pointer
+ * goes back to the version the last fix was made from, that version is shown, and what is said next is about it. The
+ * undone version stays on record; only what `atelier fix` works on next changes.
+ */
+export function undoLast(L: store.StoreLayout, last: LastRun | null, say: (line: string) => void = console.log): boolean {
+  const before = last?.previous;
+  if (!before) { say('Nothing to undo: the last result was not made by `atelier fix`.'); return false; }
+  const piece = store.getInvocation(L, before.invocationId)?.output ?? '';
+  if (!piece.trim()) { say('The version before your last fix is no longer on record, so nothing was changed.'); return false; }
+  writeAtomic(runFile('last-invocation.json'), JSON.stringify(before, null, 1));
+  say('Back to the version before your last fix. What you say next is about this one.\n');
+  say(piece.trimEnd());
+  return true;
 }
 
 /**
@@ -226,8 +244,9 @@ export async function fix(): Promise<void> {
     // A piece written again is still the piece first complained about: what is said of it next is said of that run.
     name = assertSkillName(last.skillName); invId = last.correcting?.of ?? last.invocationId; lastRun = last;
   }
-  const complaint = flag('--complaint') ?? positional([]) ?? die('say what was wrong:  atelier fix "<what was wrong>"');
   const L: store.StoreLayout = { root: DATA, skillName: name };
+  if (argv.includes('--undo')) { if (!undoLast(L, lastRun)) process.exitCode = 1; return; }
+  const complaint = flag('--complaint') ?? positional([]) ?? die('say what was wrong:  atelier fix "<what was wrong>"');
   let inv = store.getInvocation(L, invId) ?? die(`no invocation ${invId} for ${name}.`);
   // A RUN MARKED AS A TEST IS NOT SOMETHING TO FIX THE SKILL ON. It is a benchmark answer or a held-back case: a
   // complaint about it, mined later, would teach the skill from the work it is tested on.
