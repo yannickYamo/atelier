@@ -147,7 +147,7 @@ describe('atelier fix, in place, through the binary', () => {
     expect(whole.repair?.violatedBefore).toEqual(['REMOVED']);
   });
 
-  it('a sentence the fix wrote about its own making is written again; a sentence it did not write is never touched', async () => {
+  it('a sentence the fix wrote that reads as about its own making is listed and left: what the person asked for is theirs; a sentence it did not write is never touched', async () => {
     const { L, cli, be } = setup();
     await set({ byTool: { emit_piece: { piece: `<work>${PIECE}</work>` } } });
     cli('run', 'Write the barge log for the month.', ...be);
@@ -159,13 +159,15 @@ describe('atelier fix, in place, through the binary', () => {
     const shown = cli('fix', 'barge 5 should wait at the lock', ...be);
     const fixed = latest(L);
     const after = sentencesOf(fixed.output).map((x) => x.text);
-    expect(after[4]).toBe(AGAIN);
+    // 27 Dec 2026: in a field session this reading reworded or dropped, in 4 of 7 fixes, the sentence the fix was asked for.
+    // A fix's sentence is the person's request: the reading says what it saw, beside the piece, and changes nothing.
+    expect(after[4]).toBe(CONFESS);
     expect(after[0]).toBe(S[0]);
-    expect(fixed.output).not.toContain('brief');
-    expect(shown).toContain('The piece talked about its own making in 1 sentence(s) (the brief): 1 written again to speak to the reader.');
+    expect(fixed.output).not.toContain(AGAIN);
+    expect(shown).not.toContain('written again to speak to the reader');
     // the sentence it did not write was found, and is neither changed nor listed
-    expect(fixed.inferred).toEqual([{ kind: 'own-words', what: CONFESS, settled: `written again: ${AGAIN}` }]);
-    expect(fixed.fix?.spans).toEqual([{ before: S[4], after: AGAIN }]);
+    expect(fixed.inferred).toEqual([{ kind: 'own-words', what: CONFESS, settled: 'left as written (you asked for this sentence, so it is left as written)', add: 'edit or remove this sentence' }]);
+    expect(fixed.fix?.spans).toEqual([{ before: S[4], after: CONFESS }]);
     expect(fixed.fix?.diff).toEqual({ total: 30, changed: 1, outside: 0 });
   });
 });

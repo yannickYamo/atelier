@@ -124,13 +124,15 @@ describe('what a fix removed stays out of the piece', () => {
     expect(r.reintroduced).toEqual({ found: ['Lock 5 on the old canal'], rewritten: 1, keptAsItWas: 0 });
     expect(reintroducedRuns(r.text, removed, fixed)).toEqual([]);
   });
-  it('one that brings it back twice is not spliced: the span stays as it was', async () => {
+  it('one that brings it back twice is spliced and said: what the person asks now is the last word (27 Dec 2026)', async () => {
+    // It used to be refused: a person asking for a sentence that reused five words an earlier fix took out got nothing.
     const client: InferenceClient = { complete: async () => anInferenceResult({ json: { reply: `<work>${before}</work>` } }) };
     const r = await fixSpans(client, { spentUsd: 0, capUsd: 1 }, fixed, [5], 'make lock 5 sound older', removed);
-    expect(r.text).toBe(fixed);
-    expect(r.reintroduced.keptAsItWas).toBe(1);
-    // and the person is told why, never "the rewrite left it word for word"
-    expect(unchangedWhy(sentenceDiff(fixed, r.text, [5]).unchangedNamed, r.targets, r.reverted)).toEqual([{ id: 5, why: 'each rewrite brought back wording an earlier fix took out: "Lock 5 on the old canal"' }]);
+    expect(sentencesOf(r.text)[4].text).toBe(before);
+    expect(r.reverted).toEqual([]);
+    expect(r.reintroduced).toEqual({ found: ['Lock 5 on the old canal'], rewritten: 1, keptAsItWas: 0 });
+    expect(r.back).toEqual(['Lock 5 on the old canal']);
+    expect(unchangedWhy(sentenceDiff(fixed, r.text, [5]).unchangedNamed, r.targets, r.reverted)).toEqual([]);
   });
   it('wording the person asks back by quoting it is theirs again; an instruction that quotes none of it asks nothing back', () => {
     expect(askedBack('put back "Lock 5 on the old canal opens at seven"', removed, fixed)).toEqual(['Lock 5 on the old canal']);

@@ -26,6 +26,7 @@ import { readContext, type Decision, type Reading } from '../inference/reading.j
 import type { Budget, InferenceClient } from '../inference/client.js';
 import { numbersIn, namesIn } from './integrity.js';
 import { sentencesOf } from '../observers/text.js';
+import { sharedRuns } from '../observers/copied-runs.js';
 
 export interface OwnWordsInput {
   /** the text about to be delivered */
@@ -56,6 +57,9 @@ export interface OwnWordsReading { readonly fixes: readonly OwnWordsFix[]; reado
 /** Why a sentence the read found was left alone in a fix in place: it stands outside what the fix changes. */
 export const OUTSIDE = 'it stands outside the sentences this fix changes';
 
+/** Why a drop the read asked for was not made: the person gave those words, so the sentence is theirs to keep. */
+export const GIVEN_HOLDS = 'what you gave holds its words, so it is kept as written';
+
 /** Why a finding of the read was no finding at all: the person is never told of these (they were not left in the piece). */
 const NOT_FINDINGS = new Set(['the sentence is not in the piece as written', OUTSIDE, 'it holds no slot', 'the name is not in the sentence']);
 /** The sentences the read found and could not fix, to list beside the piece: never one that was no finding. */
@@ -72,6 +76,7 @@ making: the piece talks about its own making instead of to its reader:
 - it says what it will not invent, claim or make up, or apologises for a missing fact;
 - it describes the writer's own process of writing it.
 A sentence that states a limit of the subject itself, as the author would to a reader ("Nobody has measured this yet across the industry"), or the author's opinion plainly marked as theirs, is the piece talking to its reader: leave it.
+A sentence about the author's own work, career, tools or way of working, told to the reader as what the piece is about ("Two years ago I still wrote every spec by hand"), is the piece talking to its reader too, even where that work is writing, building or checking: leave it.
 
 slot: a bracketed slot left for the author to fill, such as "[figure: what it measures]" or "[Your own story goes here.]". Only when the request says slots are not wanted.
 
@@ -161,13 +166,15 @@ export function ownWordsProblem(sentence: string, rewrite: string, given: string
 }
 
 export const OWN_WORDS: Reading<OwnWordsInput, OwnWordsReading> = {
-  id: 'own-words', version: '3', system: OWN_WORDS_SYSTEM, schema: OWN_WORDS_SCHEMA,
+  id: 'own-words', version: '4', system: OWN_WORDS_SYSTEM, schema: OWN_WORDS_SCHEMA,
   toolName: 'emit_own_words', toolDescription: 'The sentences where the piece talks about its own making, each written again to speak to the reader, or dropped.',
   maxTokens: 1500, estimateUsd: 0.01,
   prompt: (i) => `<given>\n${i.given.trim().slice(0, GIVEN_SHOWN) || '(nothing beyond the request)'}\n</given>\n\n${i.slots ? 'The person asked for slots to fill: leave every bracketed slot as it stands.' : 'Slots are not wanted: every bracketed slot left for the author is a sentence to write again.'}\n\n<piece>\n${i.text.trim()}\n</piece>`,
   decide: (i) => (i.text.trim() ? null : { fixes: [], dropped: [] }),
   ground(raw, i) {
     // v3 (2026-11-03): slots are written again unless asked for; a name nothing given holds is a sentence to write again
+    // v4 (2026-12-27): the author's own work as the subject is not the piece's making; a drop of words the person gave is
+    // never made (a reading alone deleted sentences the notes held: the one act here that code did not ground)
     const found = (raw as { found?: unknown } | null)?.found;
     if (!Array.isArray(found)) return null;
     const fixes: OwnWordsFix[] = []; const dropped: { sentence: string; why: string }[] = []; const names = new Set<string>();
@@ -190,7 +197,11 @@ export const OWN_WORDS: Reading<OwnWordsInput, OwnWordsReading> = {
       if (fixes.length >= MAX_FIXES) { dropped.push({ sentence, why: `at most ${MAX_FIXES} sentences are rewritten in one read` }); continue; }
       const about = typeof f.about === 'string' ? f.about.trim().slice(0, 80) : '';
       const tag: Pick<OwnWordsFix, 'kind' | 'name'> = { ...(kind !== 'making' ? { kind } : {}), ...(name ? { name } : {}) };
-      if (f.rewrite === null) { fixes.push({ sentence, about, rewrite: null, ...tag }); continue; }
+      if (f.rewrite === null) {
+        // A DROP IS GROUNDED TOO: a sentence carrying a run of the person's own words is theirs, never a confession to cut
+        if (kind === 'making' && sharedRuns(sentence, i.given).length) { dropped.push({ sentence, why: GIVEN_HOLDS }); continue; }
+        fixes.push({ sentence, about, rewrite: null, ...tag }); continue;
+      }
       const rewrite = typeof f.rewrite === 'string' ? f.rewrite.trim() : '';
       const problem = ownWordsProblem(sentence, rewrite, i.given, i.text, i.own ?? '') ?? (!i.slots && SLOT.test(rewrite) ? 'the rewrite leaves a slot to fill' : null);
       // a rewrite that does not hold leaves the sentence for the person, listed: never a deletion the reading did not ask for
@@ -243,15 +254,31 @@ function dropAt(text: string, start: number, end: number): string {
  * stretches (a fix in place changes only the sentences it wrote).
  */
 export function withOwnWords(text: string, fixes: readonly OwnWordsFix[], within?: readonly string[]): string {
-  let out = text;
+  return applyOwnWords(text, fixes, within).text;
+}
+
+/**
+ * The same, with which fixes changed the text (`applied`): only those may be said to the person as made. Every place is
+ * found in the text as given, before anything changes, and the changes are made from the end: one fix never moves or
+ * closes the stretch another stands in (two findings inside one passage a fix wrote used to leave the second unmade and
+ * reported as made).
+ */
+export function applyOwnWords(text: string, fixes: readonly OwnWordsFix[], within?: readonly string[]): { text: string; applied: OwnWordsFix[] } {
+  const code = fences(text);
+  const open = within ? within.flatMap((w) => placesOf(text, w)) : null;
+  const edits: { start: number; end: number; fix: OwnWordsFix }[] = [];
   for (const f of fixes) {
-    const code = fences(out);
-    const open = within ? within.flatMap((w) => placesOf(out, w)) : null;
-    const places = placesOf(out, f.sentence).filter((at) => !code.some((c) => at.start >= c.start && at.end <= c.end)
-      && (!open || open.some((o) => at.start >= o.start && at.end <= o.end)));
-    for (const at of places.reverse()) out = f.rewrite !== null ? `${out.slice(0, at.start)}${f.rewrite}${out.slice(at.end)}` : dropAt(out, at.start, at.end);
+    for (const at of placesOf(text, f.sentence)) {
+      if (code.some((c) => at.start >= c.start && at.end <= c.end)) continue;
+      if (open && !open.some((o) => at.start >= o.start && at.end <= o.end)) continue;
+      // a place another fix already takes is that fix's: the first one found holds it
+      if (edits.some((e) => at.start < e.end && e.start < at.end)) continue;
+      edits.push({ start: at.start, end: at.end, fix: f });
+    }
   }
-  return out;
+  let out = text;
+  for (const e of edits.sort((a, b) => b.start - a.start)) out = e.fix.rewrite !== null ? `${out.slice(0, e.start)}${e.fix.rewrite}${out.slice(e.end)}` : dropAt(out, e.start, e.end);
+  return { text: out, applied: fixes.filter((f) => edits.some((e) => e.fix === f)) };
 }
 
 /** The one line said of what was found and done. */
