@@ -95,6 +95,16 @@ describe('atelier fix: what was asked is what happens', () => {
     expect(cli('fix', 'barge 17 should drift', ...be)).toContain('Nothing earlier fixes of this piece took out (2 stretch(es)) came back.');
   });
 
+  it('a fix reads its piece against what was given, as a run does: what the reader was not sure of is shown, and nothing is changed for it', async () => {
+    const { L, cli, be } = await setup();
+    await set({ byTool: { emit_fix_scope: { sentences: [5], whole: false },
+      emit_stronger: { found: [], notGiven: [], unsure: [{ sentence: NEW5, says: 'until the evening bell', given: '', how: 'a time nothing gave' }] } },
+      when: [{ contains: passage(S[4]), answer: { reply: `<work>${NEW5}</work>` } }] });
+    const shown = cli('fix', 'barge 5 should wait at the lock', ...be);
+    expect(shown).toContain(`To check: "${NEW5}" (not in what you gave)`);
+    expect(texts(latest(L).output)[4]).toBe(NEW5);
+  });
+
   it('--undo goes back one fix, shows that version, and the next fix is made from it', async () => {
     const { L, cli, be } = await setup();
     const original = latest(L).invocationId;

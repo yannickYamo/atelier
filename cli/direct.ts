@@ -729,6 +729,8 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   // Never told to the review: its writer was not told to add nothing, and a review handed the list cut the piece down.
   const readGiven = !ownStory && evidence.length >= GIVEN_MIN_CHARS;
   let lastStoryRead: { text: string; findings: NonNullable<DirectRecord['story']>['added'] | null } | undefined;
+  // what the reading was not sure of, over every read of this run: shown under the piece, never mended (core/direct/strength.ts)
+  const unsureSeen = new Map<string, { sentence: string; says: string; check: true; given?: string }>();
   // THE STORY IS READ ONCE PER PARAGRAPH. The review changes about a tenth of the draft's words, and the delivered
   // piece was read whole again (a study of 12 Dec 2026: two reads a piece, a fifth of its cost). A paragraph the draft's
   // reading already read keeps what was found in it; only the paragraphs that changed since are read.
@@ -747,6 +749,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
     const meter: Budget = { spentUsd: 0, capUsd: 0.3, maxCalls: 1 };
     const d = await readContext(STRENGTH_READ, { piece: before ? changed.join('\n\n') : text, given: evidence }, claimReaderClient(), claimReaderModel(), meter, 'other');
     if (d.by === 'model') for (const f of d.value.found) if (f.given) againstGiven.add(f.sentence.replace(/\s+/g, ' ').trim());
+    if (d.by === 'model') for (const u of d.value.unsure ?? []) unsureSeen.set(u.sentence.replace(/\s+/g, ' ').trim(), { sentence: u.sentence, says: u.says, check: true, ...(u.given ? { given: u.given } : {}) });
     const findings = d.by === 'model' ? [...kept, ...d.value.found.map(({ sentence, says }) => ({ sentence, says }))].slice(0, STRENGTH_MAX) : null;
     lastStoryRead = { text, findings };
     return findings;
@@ -980,6 +983,12 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
           }
         } catch { /* the piece stands as written, and what was found stays listed under it */ }
       }
+    }
+    // WHAT THE READING WAS NOT SURE OF IS SHOWN, NEVER ACTED ON: each such sentence still in the piece, after what it found
+    if (storyRead && unsureSeen.size) {
+      const flatOut = output.replace(/\s+/g, ' '); const has = new Set((added ?? []).map((a) => a.sentence.replace(/\s+/g, ' ').trim()));
+      const toCheckNow = [...unsureSeen].filter(([k]) => flatOut.includes(k) && !has.has(k)).map(([, v]) => v);
+      if (toCheckNow.length) added = [...(added ?? []), ...toCheckNow];
     }
     finalText = output;
     return { output, repair: { ...more, passes, violatedBefore, violatedAfter: violated, originalOutputHash: sha(draft), draft, claimsToCheck: toCheck.map((t) => t.sentence),

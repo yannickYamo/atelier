@@ -110,6 +110,8 @@ describe('the outcome of a record', () => {
   it('under a piece a run hands over: no verdict word, a rule not met and each sentence nothing given holds, at most four lines', () => {
     const r = record(rule('a', 'MET'), rule('b', 'VIOLATED'), rule('c', 'MET', { coverage: 'PARTIAL' }), rule('e', 'VIOLATED', { qualification: 'UNQUALIFIED' }));
     expect(afterPieceLines(r, new Map(), 'i1')).toEqual(['Not met: Rule b.', 'Not right? atelier fix "<what was wrong>"']);
+    // 27 Dec 2026: where, not only what. The first passage the check found is quoted.
+    expect(afterPieceLines(r, new Map([['b', [{ text: 'I pick.  I design. I decide.' }]]]), 'i1')[0]).toBe('Not met: Rule b. Found: "I pick. I design. I decide."');
     expect(afterPieceLines(record(rule('a', 'MET')), new Map(), 'i1')).toEqual(['Not right? atelier fix "<what was wrong>"']);
     const many = record(rule('b', 'VIOLATED'), rule('c', 'VIOLATED'), rule('d', 'VIOLATED'), rule('f', 'VIOLATED'));
     const lines = afterPieceLines(many, new Map(), 'i1');

@@ -753,7 +753,7 @@ export interface DirectRecord {
   readonly revision?: { readonly source: string; readonly sourceSentences: number; readonly verbatimSentences: number; readonly retainedOrder: boolean | null };
   readonly story?: { readonly asked: boolean; readonly source?: 'stated'; readonly answered: boolean; readonly passed: boolean; readonly followUp?: true; readonly present: boolean | null; readonly quote?: string;
     /** where they gave it: each sentence of the piece that says more than they gave (core/direct/strength.ts), with the words that go further */
-    readonly added?: readonly { readonly sentence: string; readonly says: string }[]; readonly strength?: 'read' | 'unavailable' | 'off';
+    readonly added?: readonly { readonly sentence: string; readonly says: string; /** the reading was not sure: listed to check, never acted on */ readonly check?: true; readonly given?: string }[]; readonly strength?: 'read' | 'unavailable' | 'off';
     /** the delivered piece's story reading read only the paragraphs changed since the draft's: how many, of how many */
     readonly reread?: { readonly changed: number; readonly of: number } };
   /** how many fact lines long prose notes were given to the writer as (core/direct/facts.ts); absent where the notes were served as written */
@@ -763,7 +763,7 @@ export interface DirectRecord {
   /** a draft or review that stopped at its token limit and was written once more with more room (cli/direct.ts roomy): the limit, what it wrote, how long, the limit sent again */
   readonly cutShort?: readonly { readonly stage: 'draft' | 'review'; readonly limit: number; readonly outputTokens: number | null; readonly ms: number; readonly again: number }[];
   /** where they gave no story: each sentence of the delivered piece that says more than what they gave (the request, their answers, their material) */
-  readonly given?: { readonly strength: 'read' | 'unavailable' | 'off'; readonly added?: readonly { readonly sentence: string; readonly says: string }[] };
+  readonly given?: { readonly strength: 'read' | 'unavailable' | 'off'; readonly added?: readonly { readonly sentence: string; readonly says: string; /** the reading was not sure: listed to check, never acted on */ readonly check?: true; readonly given?: string }[] };
   /**
    * How the author writes, read on the text (core/direct/style.ts): their always-or-often habits and the steps of their
    * method no check reads, each held, not held or not read. `on` is the text read (the first draft when `steered`, the

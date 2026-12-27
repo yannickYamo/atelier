@@ -77,9 +77,14 @@ export const STORY_SAID = {
 /** Where the reading of the piece against what was given could not be made: said under the piece, never left as "nothing found". */
 export const SAID_UNREAD = 'Not checked against what you gave: that check could not run on this piece. Read its names, figures and claims, or run it again.';
 /** Each sentence that says more than the author gave, one line each, quoted: theirs to keep or fix. */
+const quoted = (t: string, max: number): string => (t.length > max ? `${t.slice(0, max - 3)}…` : t);
+/** One sentence the reading was not sure of: shown beside the notes' own words on the point, or said as not in them. Nothing was changed for it. */
+export const toCheckLine = (a: { readonly sentence: string; readonly given?: string }): string =>
+  `${SAID.toCheck}"${quoted(a.sentence, 120)}" (${a.given ? `you gave: "${quoted(a.given, 70)}"` : 'not in what you gave'})`;
 export const addedLines = (s: StoryFinding | null | undefined): string[] =>
-  (s?.added ?? []).map((a) => `${STORY_SAID.added}"${a.sentence.length > 120 ? `${a.sentence.slice(0, 117)}…` : a.sentence}"`);
-export interface StoryFinding { readonly asked: boolean; readonly source?: 'stated'; readonly answered: boolean; readonly passed: boolean; readonly present: boolean | null; readonly added?: readonly { readonly sentence: string }[] }
+  (s?.added ?? []).map((a) => (a.check ? toCheckLine(a) : `${STORY_SAID.added}"${quoted(a.sentence, 120)}"`));
+export interface StoryFinding { readonly asked: boolean; readonly source?: 'stated'; readonly answered: boolean; readonly passed: boolean; readonly present: boolean | null;
+  readonly added?: readonly { readonly sentence: string; /** the reading was not sure: listed to check, with the notes' words */ readonly check?: true; readonly given?: string }[] }
 export const storyLine = (s: StoryFinding | null | undefined): string | null =>
   s?.answered || s?.source === 'stated' ? (s.present === false ? STORY_SAID.lost : null) : s?.asked && s.passed ? STORY_SAID.none : null;
 
@@ -93,7 +98,11 @@ export const AFTER_PIECE_MAX = 4;
  */
 export function afterPieceLines(r: Pick<EvaluationRecord, 'entries'>, spans: ReadonlyMap<string, readonly Pick<Span, 'text'>[]>, report: string, story?: StoryFinding | null, editorial: readonly string[] = []): string[] {
   const items = [
-    ...r.entries.filter((e) => kindOf(e) === 'broken' && e.id !== 'specifics').map((e) => `${SAID.broken}${said(e)}`),
+    // WHERE, NOT ONLY WHAT: the first passage the check found is quoted, so the person can see it without the full account
+    ...r.entries.filter((e) => kindOf(e) === 'broken' && e.id !== 'specifics').map((e) => {
+      const at = (spans.get(e.id)?.[0]?.text ?? '').replace(/\s+/g, ' ').trim();
+      return `${SAID.broken}${said(e)}${at ? ` Found: "${quoted(at, 100)}"` : ''}`;
+    }),
     // what the piece says beyond what they told, before the names and figures: it is their own story it speaks for
     ...addedLines(story),
     ...editorial,

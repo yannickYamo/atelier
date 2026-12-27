@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- What the reading of a piece against your notes was not sure of is now shown under the piece, beside your notes' own words ("To check: … (you gave: …)" or "(not in what you gave)"). It was thrown away before. Nothing is rewritten for it: it is yours to keep or change.
+- `atelier fix` reads the fixed piece against what you gave, as a run does, and lists what it finds. A fix used to deliver its sentences without that reading.
+- A rule not met quotes the passage the check found, under the piece.
+- An addition asked for as a paragraph of its own ("add a closing paragraph") is placed as one.
+
 - In `atelier fix`, what you ask for is yours. A sentence a fix wrote for you is no longer reworded or dropped because it reads as being about the piece's own making: what was seen is listed under the piece, and the sentence stands.
 - In a run, a sentence carrying your own notes' words is never dropped as "about its own making". A sentence about your work, career or tools, told to the reader as the subject of the piece, is left alone.
 - A change is reported only where the piece carries it. Two findings in one rewritten passage are both made; one that could not be placed is listed as not made.

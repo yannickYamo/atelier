@@ -10,7 +10,9 @@ import type { Reading } from '../inference/reading.js';
 export interface StrengthInput { readonly piece: string; readonly given: string }
 export interface Stronger { readonly sentence: string; readonly says: string; readonly given: string }
 /** `given` is empty where the notes give nothing on it: a reason or an event of the piece's own */
-export interface StrengthReading { readonly found: readonly Stronger[] }
+export interface StrengthReading { readonly found: readonly Stronger[];
+  /** what the reader hesitated over: never acted on, shown to the author beside their notes' words, theirs to keep or change */
+  readonly unsure?: readonly Stronger[] }
 export const STRENGTH_MAX = 12;
 /**
  * The least given, in characters, for a piece with no story of the author's to be read against it. A brief of a sentence
@@ -42,7 +44,10 @@ const ONE = { type: 'object', properties: { sentence: { type: 'string' }, says: 
 const flat = (s: string): string => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
 export const STRENGTH_READ: Reading<StrengthInput, StrengthReading> = {
-  id: 'strength-read', version: '8',
+  // v9 (27 Dec 2026): what the reader hesitated over is kept and shown, never acted on. The reader's words are unchanged: it
+  // is still told no one reads that list, which is what keeps the first two lists strict. On a field piece all three things
+  // its editor then caught by hand ("faster" told as "cheaper", a forecast the notes never made, the wrong subject) were in it.
+  id: 'strength-read', version: '9',
   system: STRENGTH_SYSTEM, schema: { type: 'object', properties: { found: { type: 'array', items: ONE }, notGiven: { type: 'array', items: ONE }, unsure: { type: 'array', items: ONE } }, required: ['found', 'notGiven', 'unsure'], additionalProperties: false },
   toolName: 'emit_stronger', toolDescription: 'Each sentence of the piece that says more than the notes do on the same point.',
   maxTokens: 3000, estimateUsd: 0.15,
@@ -50,12 +55,12 @@ export const STRENGTH_READ: Reading<StrengthInput, StrengthReading> = {
   // nothing given, or nothing written: nothing to compare
   decide(input) { return input.piece.trim() && input.given.trim() ? null : { found: [] }; },
   ground(raw, input) {
-    const r = raw as { found?: unknown; notGiven?: unknown } | null;
+    const r = raw as { found?: unknown; notGiven?: unknown; unsure?: unknown } | null;
     if (!r || !Array.isArray(r.found)) return null;
     // a reason or an event of the piece's own has its own list, so the reader answers it every time; it quotes nothing from the notes
     const all = [...(r.found as Record<string, unknown>[]), ...(Array.isArray(r.notGiven) ? (r.notGiven as Record<string, unknown>[]).map((x): Record<string, unknown> => ({ ...x, given: '' })) : [])];
     const piece = flat(input.piece); const given = flat(input.given); const seen = new Set<string>();
-    const found = all.flatMap((x) => {
+    const grounded = (x: Record<string, unknown>): Stronger[] => {
       const [sentence, says, from] = [x.sentence, x.says, x.given].map((v) => (typeof v === 'string' ? v.trim() : ''));
       // both sides in their own words, the stronger words inside the sentence, each sentence once
       // what the reader hesitated over it puts in a list of its own, never read here: a yes-or-no field was left out one answer in two
@@ -65,8 +70,11 @@ export const STRENGTH_READ: Reading<StrengthInput, StrengthReading> = {
       if (from ? from.length < 4 || !given.includes(flat(from)) : says.length < 8 || given.includes(flat(says))) return [];
       seen.add(flat(sentence));
       return [{ sentence, says, given: from.slice(0, 200) }];
-    });
-    return { found: found.slice(0, STRENGTH_MAX) };
+    };
+    const found = all.flatMap(grounded);
+    // held to the same quoting as a finding (the sentence in the piece, the notes' words in the notes), each sentence once
+    const unsure = (Array.isArray(r.unsure) ? (r.unsure as Record<string, unknown>[]) : []).flatMap(grounded);
+    return { found: found.slice(0, STRENGTH_MAX), ...(unsure.length ? { unsure: unsure.slice(0, STRENGTH_MAX) } : {}) };
   },
   floor() { return { found: [] }; },
 };

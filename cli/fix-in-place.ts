@@ -36,7 +36,9 @@ import { stateLine } from '../core/eval/run-card.js';
 import { checksFor, contextJudgeModel, servedExamples } from './checks.js';
 import type { EvaluationRecord } from '../core/eval/record.js';
 import { buildRunEval } from './eval-run.js';
-import { sha, argv, flag, numericFlag, runFile, contextReaderClient, boundMaterial } from './runtime.js';
+import { sha, argv, flag, numericFlag, runFile, contextReaderClient, boundMaterial, claimReaderClient, claimReaderModel } from './runtime.js';
+import { STRENGTH_READ } from '../core/direct/strength.js';
+import { addedLines, SAID_UNREAD } from '../core/eval/wording.js';
 import { writeAtomic } from '../core/state/fs-atomic.js';
 import { resolve as resolvePath } from 'node:path';
 
@@ -123,6 +125,9 @@ async function ownWordsOfFix(text: string, written: readonly string[], from: { g
   return { text: out, fixes, left, note: fixes.length ? ownWordsNote(fixes) : '', checked: true };
 }
 
+/** The most lines a fix says of what its piece says beyond the notes; the rest are counted. */
+const GIVEN_LINES_MAX = 5;
+
 /** Why a sentence read as talk about the piece's own making stands in a fix: the person asked for it. */
 export const ASKED_FOR = 'you asked for this sentence, so it is left as written';
 
@@ -159,7 +164,7 @@ export async function fixInPlace(c: FixInPlace): Promise<{ output: string; json:
   const earlier = earlierOfPiece(c.L, of, instruction);
   // AN ADDITION ("put that sentence back") goes beside the sentence the reading placed it after: nothing else is written
   const after = scope.value.after;
-  const r = await fixSpans(c.writer(), budget, piece, ids, instruction, removed, { material: c.materialText, own: ownText, ...(after === undefined ? {} : { after }) }, earlier);
+  const r = await fixSpans(c.writer(), budget, piece, ids, instruction, removed, { material: c.materialText, own: ownText, ...(after === undefined ? {} : { after, ownParagraph: scope.value.ownParagraph === true }) }, earlier);
   // A PROVIDER OR BUDGET ERROR on the spans: nothing was spliced, and the piece is written again whole, said.
   if (r.error) { c.say(`The sentences you named could not be written (${r.error}), so the piece is written again whole.`); return null; }
   // A span given back word for word changed nothing: it is not shown or recorded as a change (it is said below, with why).
@@ -201,6 +206,16 @@ export async function fixInPlace(c: FixInPlace): Promise<{ output: string; json:
   if (r.reintroduced.found.length) lines.push(`Wording an earlier fix took out came back in ${r.reintroduced.rewritten} span(s) and was written again${r.reintroduced.keptAsItWas ? `; ${r.reintroduced.keptAsItWas} span(s) brought it back again and were kept as they were` : ''}: ${r.reintroduced.found.map((x) => `"${shown(x)}"`).join(', ')}.`);
   else if (removed.length && !broughtBack.length) lines.push(`Nothing earlier fixes of this piece took out (${removed.length} stretch(es)) came back.`);
   if (broughtBack.length) lines.push(`Wording an earlier fix took out is back, because what you asked now brought it: ${broughtBack.map((x) => `"${shown(x)}"`).join(', ')}.`);
+  // THE FIXED PIECE IS READ AGAINST WHAT WAS GIVEN, AS A RUN'S IS (core/direct/strength.ts): what this fix was asked counts
+  // as given. Nothing is changed for it: what the person asked for stands, and what says more than, or other than, their
+  // notes is shown beside them. A fix used to deliver its sentences unread ("faster" in the notes became "cheaper").
+  const reader = argv.includes('--no-style') ? null : claimReaderClient();
+  const strength = reader ? await readContext(STRENGTH_READ, { piece: text, given }, reader, claimReaderModel(), { spentUsd: 0, capUsd: 0.3, maxCalls: 1 }, 'other') : null;
+  const said = strength?.by === 'model' ? [...strength.value.found.map((f) => ({ sentence: f.sentence, says: f.says })),
+    ...(strength.value.unsure ?? []).map((u) => ({ sentence: u.sentence, says: u.says, check: true as const, ...(u.given ? { given: u.given } : {}) }))] : null;
+  if (strength && !said) lines.push(SAID_UNREAD);
+  const saidLines = addedLines({ asked: false, answered: false, passed: false, present: null, added: said ?? [] });
+  lines.push(...(saidLines.length > GIVEN_LINES_MAX ? [...saidLines.slice(0, GIVEN_LINES_MAX - 1), `…and ${saidLines.length - GIVEN_LINES_MAX + 1} more sentence(s) to check against your notes: atelier report`] : saidLines));
   if (own.note) lines.push(own.note);
   lines.push(...inferredLines(inferredItems({ ownWords: own.fixes, ownWordsLeft: own.left })));
   if (!own.checked && own.why && own.why !== 'the fix wrote no sentence') lines.push(`The sentences written were not read for talk about the piece's own making: ${own.why}.`);
@@ -219,6 +234,8 @@ export async function fixInPlace(c: FixInPlace): Promise<{ output: string; json:
   const back = keptOut.length ? reintroducedRuns(text, keptOut, piece, ownText).map((x) => x.text) : [];
   const rec: InvocationRecord = { ...prev, invocationId: `i${sha(`${c.sv.skillVersionHash}|fix|${prev.invocationId}|${instruction}|${at}`).slice(0, 10)}`, at,
     provenance: 'FIX_EVALUATION', outputHash: sha(text), output: text, repair: undefined, selection: undefined,
+    // what the earlier run's reading said of the piece is not this piece's: this fix's own reading, or none
+    ...(prev.direct ? { direct: (({ story, given: _given, ...kept }) => ({ ...kept, ...(story ? { story: (({ added: _added, ...rest }) => rest)(story) } : {}), ...(strength ? { given: { strength: said ? 'read' as const : 'unavailable' as const, ...(said?.length ? { added: said } : {}) } } : {}) }))(prev.direct) } : {}),
     // A fix composes no repair chain: the invoking run's profile and route (core/loop/route.ts) are that run's, not this record's.
     settings: prev.settings ? (({ profile: _profile, route: _route, ...kept }) => kept)(prev.settings) : undefined,
     work: r.work.every((w) => w.delimited) ? { delimited: true, ...(r.work.some((w) => w.outside) ? { outside: r.work.map((w) => w.outside ?? '').filter(Boolean).join('\n\n').slice(0, 2000) } : {}) } : { delimited: false },
@@ -242,7 +259,8 @@ export async function fixInPlace(c: FixInPlace): Promise<{ output: string; json:
     with: boundMaterial().filter((m) => m.path).map((m) => ({ name: m.name, path: resolvePath(m.path) })), settings: c.settings, skillVersion: c.sv.skillVersionHash }, null, 1));
   const json = { ...recordHead({ state: record?.state ?? null, standardVersionHash: c.sv.standardVersionHash, skillVersion: c.sv.skillVersionHash, certificate: rec.settings?.certificate ?? null, record }),
     output: text, answer: text, invocationId: rec.invocationId, skillVersion: c.sv.skillVersionHash, costUsd: Number(spent.toFixed(4)),
-    rulesBroken: [], cut: [], toCheck: [], work: rec.work ?? null, report: [...lines, ...account], eval: evaluation, fix: { ...rec.fix, lines },
+    rulesBroken: [], cut: [], toCheck: [],
+    brokenAt: Object.fromEntries((report?.checked ?? []).filter((x) => acts(x) && x.result.verdict === 'VIOLATED').map((x) => [x.requirementId, x.result.spans.slice(0, 3)])), work: rec.work ?? null, report: [...lines, ...account], eval: evaluation, fix: { ...rec.fix, lines },
     inferred: rec.inferred ?? [], ownWords: { checked: own.checked, ...(own.why ? { why: own.why } : {}) } };
   return { output: text, json, record, conformant: evaluation?.result.conformant ?? false };
 }
