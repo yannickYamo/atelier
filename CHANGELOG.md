@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-27
+
+- When the reader that checks figures and names against your notes fails during `atelier verify`, the line under the result says that it failed and what read the text instead. It no longer adds a line about the reader's standing, which belongs to `--report`.
 - What the reading of a piece against your notes was not sure of is now shown under the piece, beside your notes' own words ("To check: … (you gave: …)" or "(not in what you gave)"). It was thrown away before. Nothing is rewritten for it: it is yours to keep or change.
 - `atelier fix` reads the fixed piece against what you gave, as a run does, and lists what it finds. A fix used to deliver its sentences without that reading.
 - A rule not met quotes the passage the check found, under the piece.

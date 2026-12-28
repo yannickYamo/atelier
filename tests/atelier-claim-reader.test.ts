@@ -439,6 +439,17 @@ describe('the audit of the invented-claim check', () => {
       expect(sensor.notes.join(' ')).toMatch(/already read included/);
     });
 
+    it('a reader that fails says the failure; its standing stays with the full account', async () => {
+      const sensor = modelSensor(scripted([new Error('HTTP 529 overloaded')]), { spentUsd: 0, capUsd: 1 }, 'claude-haiku-4-5', { ...ctx, qualifiedReaders: [] });
+      expect(sensor.standing).toBe(1);
+      await sensor.read(draft);
+      const said = sensor.notes.slice(sensor.standing);
+      expect(said).toHaveLength(1);
+      expect(said[0]).toMatch(/could not run \(HTTP 529/);
+      expect(said.join(' ')).not.toMatch(/qualified/);
+      expect(sensor.notes[0]).toMatch(/is not qualified/);
+    });
+
     it('refineToStandard: a reader that reads the draft, then fails, never lets a rewrite pass on a mixed comparison', async () => {
       const sensor = modelSensor(scripted([flagged, new Error('HTTP 529 overloaded')]), { spentUsd: 0, capUsd: 1 }, 'claude-haiku-4-5', { ...ctx, qualifiedReaders });
       const writer = scripted([{ replacements: [{ id: 1, text: 'The review took 95 minutes.' }] }]);
