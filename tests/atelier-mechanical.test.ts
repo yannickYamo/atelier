@@ -14,7 +14,8 @@ import { statedLength, inWords, heldBounds, statedBounds, againstStated } from '
 import { setGrammarProvider, ensureGrammar, resetGrammar, readGrammar } from '../core/observers/grammar.js';
 import { harperGrammar } from '../providers/harper.js';
 import { withInferenceLimits, inferenceSignal } from '../core/inference/client.js';
-import { AnthropicInferenceClient } from '../providers/anthropic.js';
+import { AnthropicInferenceClient, READING_TIMEOUT_MS } from '../providers/anthropic.js';
+import { placesOf } from '../core/loop/own-words.js';
 import type { InferenceClient, InferenceRequest } from '../core/inference/client.js';
 import type { StandardVersion } from '../core/state/canonical-state.js';
 import { anInferenceResult, aRequirement } from './fixtures.js';
@@ -43,7 +44,8 @@ describe('the judgement reading gets the calls its rules need', () => {
   it('29 rules are all read: three batches, six calls, none left', async () => {
     const v = standardOf(29); const c = reader();
     const { budget, bounds } = tasteAllowance(v, 1);
-    expect(budget.maxCalls).toBe(7);
+    // the seven it needs, and one to spare
+    expect(budget.maxCalls).toBe(8);
     const r = await readTaste(c, budget, v, TEXT, null, null, bounds);
     expect(tasteRules(v)).toHaveLength(29);
     expect(readCoverage(r)).toEqual({ read: 29, of: 29, notRead: 0 });
@@ -128,5 +130,22 @@ describe('a call ends at the run\'s deadline, however its reply arrives', () => 
     expect(got).toHaveLength(2);
     await new Promise((ok) => setTimeout(ok, 160));
     expect(got.map((s) => s?.aborted)).toEqual([true, true]);
+  });
+});
+
+describe('a reading asked for a long answer has the time to write it', () => {
+  it('60 s to 4,000 tokens, 240 s at the claim reader\'s 16,000, never more', () => {
+    expect(READING_TIMEOUT_MS(400)).toBe(60_000);
+    expect(READING_TIMEOUT_MS(4000)).toBe(60_000);
+    expect(READING_TIMEOUT_MS(8000)).toBe(120_000);
+    expect(READING_TIMEOUT_MS(16_000)).toBe(240_000);
+    expect(READING_TIMEOUT_MS(64_000)).toBe(240_000);
+  });
+});
+
+describe('a sentence with a hyphen is found in the piece', () => {
+  it('"write-up" is found where it stands (the pattern threw, and a fix said its sentences were not read)', () => {
+    const piece = 'Before. Our internal write-up ran to 13 figures. After.';
+    expect(placesOf(piece, 'Our internal write-up ran to 13 figures.')).toEqual([{ start: 8, end: 48 }]);
   });
 });

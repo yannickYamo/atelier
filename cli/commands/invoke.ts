@@ -502,8 +502,11 @@ async function invokeRun(machine: 'json' | 'answer' | null): Promise<void> {
     const traceFrom = inferenceTrace().length;
     // A STOP ASKED OF THE RUN ENDS ITS MODEL CALLS, NOT THE RUN: what it has written is recorded and handed over, with the
     // checks it could not finish said as not made. A second signal ends it at once, as before.
-    const stop = (): void => { stopInferenceNow(); };
-    process.once('SIGTERM', stop); process.once('SIGINT', stop);
+    // (a terminal's Ctrl-C reaches this process twice, once from the terminal and once passed on by the front door: the
+    // same stop, so a signal within two seconds of the first is that one again)
+    let stoppedAt = 0;
+    const stop = (): void => { if (!stoppedAt) { stoppedAt = Date.now(); stopInferenceNow(); } else if (Date.now() - stoppedAt > 2000) process.exit(130); };
+    process.on('SIGTERM', stop); process.on('SIGINT', stop);
     const d = await withDirectLimits(async () => {
       const held = std.latitude ? await runLatitude(std, asked, contextJudgeModel()) : null;
       return runDirect({ L, sv, std, name, asked, material, client, binding, spentBefore,

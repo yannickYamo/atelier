@@ -230,7 +230,8 @@ export const tasteCallsFor = (v: StandardVersion): number => 1 + 2 * Math.ceil(t
  */
 export const tasteAllowance = (v: StandardVersion, capUsd: number, asked: number | null = null): { budget: Budget; bounds: ReadBounds } => {
   const calls = Math.max(1, asked ?? tasteCallsFor(v));
-  return { budget: { spentUsd: 0, capUsd, maxCalls: calls }, bounds: { maxCalls: Math.max(0, calls - 1) } };
+  // with no limit asked, one call to spare: a connection dropped once is tried again, and is not the end of the reading
+  return { budget: { spentUsd: 0, capUsd, maxCalls: asked === null ? calls + 1 : calls }, bounds: { maxCalls: Math.max(0, calls - 1) } };
 };
 
 /** How many rules a set of readings read: everything but what was not applicable or not read. */

@@ -250,11 +250,11 @@ export async function fix(): Promise<void> {
   }
   const L: store.StoreLayout = { root: DATA, skillName: name };
   if (argv.includes('--undo')) { if (!undoLast(L, lastRun)) process.exitCode = 1; return; }
-  // A LATER RUN WAS STOPPED BEFORE IT FINISHED: this fix is about the run before it, and the person is told, with where that
-  // later piece is. Said, never refused: the earlier run is still theirs to fix.
-  if (!explicitInv) { const left = store.getUnfinished(L); if (left) process.stderr.write(`Note: a later run ("${left.request.replace(/\s+/g, ' ').trim().slice(0, 60)}") was stopped before it finished; this fix is about the run before it. That piece is saved: ${store.unfinishedPath(L)}. Run the same request again to finish it.\n`); }
   const complaint = flag('--complaint') ?? positional([]) ?? die('say what was wrong:  atelier fix "<what was wrong>"');
   let inv = store.getInvocation(L, invId) ?? die(`no invocation ${invId} for ${name}.`);
+  // A LATER RUN WAS STOPPED BEFORE IT FINISHED: this fix is about the run before it, and the person is told, with where that
+  // later piece is. Said, never refused: the earlier run is still theirs to fix.
+  if (!explicitInv) { const left = store.getUnfinished(L); if (left && left.at > inv.at) process.stderr.write(`Note: a later run ("${left.request.replace(/\s+/g, ' ').trim().slice(0, 60)}") was stopped before it finished; this fix is about the run before it. That piece is saved: ${store.unfinishedPath(L)}. Run the same request again to finish it.\n`); }
   // A RUN MARKED AS A TEST IS NOT SOMETHING TO FIX THE SKILL ON. It is a benchmark answer or a held-back case: a
   // complaint about it, mined later, would teach the skill from the work it is tested on.
   if (inv.settings?.flags.testRun) die(`run ${invId} was a test (a benchmark answer, or a held-back case run by atelier reproduce). A skill is not corrected on what it is tested with: say what was wrong about a run of your own work.`);

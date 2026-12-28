@@ -758,16 +758,18 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
   };
   // THE PIECE IS SAVED THE MOMENT IT EXISTS (core/state/store.ts, `Unfinished`): as drafted, and again as reviewed. A run
   // stopped after that has lost nothing, and the same request run again starts from the saved piece.
-  const unfinishedKey = (): string => sha(`${sha(stable)}|${variable}`);
+  const unfinishedKey = (): string => sha(`${sha(stable)}|${variable}|${c.binding.requestedModel}`);
   const resumed = ((): store.Unfinished | null => { const u = store.getUnfinished(c.L); return u?.key === unfinishedKey() ? u : null; })();
   let savedStage: store.Unfinished['stage'] | null = resumed?.stage ?? null;
   const keep = (stage: store.Unfinished['stage'], text: string): void => {
     if (savedStage === 'reviewed' || savedStage === stage) return;
-    try { store.putUnfinished(c.L, { key: unfinishedKey(), stage, text, request: c.asked, at: new Date().toISOString() }); savedStage = stage; } catch { /* a piece that could not be saved is still written and delivered */ }
+    try { store.putUnfinished(c.L, { key: unfinishedKey(), stage, text, request: c.asked, at: new Date().toISOString() }); savedStage = stage; }
+    catch { progress(`${stage === 'draft' ? 'draft written' : 'reviewed'}, ${wordsWritten(text)} words`); return; }   // a piece that could not be saved is still written and delivered
     progress(`${stage === 'draft' ? 'draft written' : 'reviewed'}, ${wordsWritten(text)} words: saved`);
   };
   if (resumed) {
     progress(`the last run of this request was stopped before it finished: its piece (${wordsWritten(resumed.text)} words, ${resumed.stage === 'draft' ? 'as drafted' : 'as reviewed'}) is used, not written again`);
+    progress(resumed.stage === 'draft' ? 'reviewing the saved draft' : 'checking the saved piece');
     if (resumed.stage === 'reviewed') reviewOff = 'made before the run was stopped: the piece saved then is the reviewed one';
   }
   const refine = async (draft: string): Promise<{ output: string; repair: RepairRecord | null }> => {
@@ -886,7 +888,6 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
         }
       }
     }
-    if (review?.ran) keep('reviewed', output);
     progress('checking your rules, and the names and figures against what you gave');
     // 4. THE CHECKS. A rule the owner required that the reviewed piece still breaks has the sentences that break it
     // rewritten, as `atelier verify --repair` does (core/loop/run-repair.ts, `refineToStandard`): only those spans, and
@@ -948,6 +949,9 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
         return refine(draft);
       }
     }
+    // the reviewed piece is saved once it is the one taken: a review that broke a rule the draft held is never the piece a
+    // stopped run starts again from
+    if (review?.ran) keep('reviewed', output);
     repaired = violatedBefore.filter((id) => !violated.includes(id));
     // read on the piece as delivered, after the sentences that broke a rule were rewritten, said beside it. With
     // --style-review the first draft was read too: the record keeps both, so what the review fixed is shown.
@@ -996,12 +1000,15 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
             const kept = fixes.filter((f) => !off.includes(f));
             if (kept.length) {
               output = next; mended = kept;
-              // the piece changed: what is listed beside it is read on the piece as it now stands (a figure corrected here was still listed to check, in its old sentence)
-              const report = await checkDraftAsync(c.name, c.std, output, checks);
-              seen.report = report; violated = brokenOf(report); toCheck = toCheckOf(report, checks.evidence ?? '');
-              listedHere.splice(0, listedHere.length, ...toCheck);
               added = [...again.filter((g) => !off.some((f) => f.as.includes(flatOf(g.sentence)) || flatOf(g.sentence).includes(f.as))), ...(reading ?? []).filter((r) => off.some((f) => f.sentence === flatOf(r.sentence)))];
               c.detail(`(${kept.length} sentence${kept.length === 1 ? '' : 's'} that said more than, or other than, what you gave ${kept.length === 1 ? 'was' : 'were'} rewritten from it)`);
+              // the piece changed: what is listed beside it is read on the piece as it now stands (a figure corrected here was
+              // still listed to check, in its old sentence). A check that cannot run leaves the listing as it was.
+              try {
+                const report = await checkDraftAsync(c.name, c.std, output, checks);
+                seen.report = report; violated = brokenOf(report); toCheck = toCheckOf(report, checks.evidence ?? '');
+                listedHere.splice(0, listedHere.length, ...toCheck);
+              } catch { /* listed as read before the correction */ }
             }
           }
         } catch { /* the piece stands as written, and what was found stays listed under it */ }
@@ -1058,7 +1065,7 @@ export async function runDirect(given: DirectContext, ledgerBefore: ReturnType<t
       : (progress('writing the draft'), roomy((tokens, e) => prose(c.client, budget, stable, variable, DRAFT_ASK, e, 'emit_piece', tokens), 'draft', runTokens, effort, null, (x) => { cutShort.push(x); }))) },
     null, c.settings(checks, runTokens), fidelityOf, () => ({ direct: direct() }));
   // the run is on the record: the piece saved along the way has done its work
-  store.clearUnfinished(c.L);
+  if (savedStage) store.clearUnfinished(c.L);
 
   // WHAT THE PERSON READS BESIDE THE PIECE: what the checks found, never in it.
   const violated = rec.repair?.violatedAfter ?? [];

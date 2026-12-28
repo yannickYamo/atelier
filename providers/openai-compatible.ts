@@ -326,7 +326,7 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
       const why = (e as Error).name === 'AbortError' ? 'it timed out' : (e as Error).message;
       // `cause` keeps the original. Without it a DNS failure, a refused connection and a bad TLS
       // handshake all read as the same sentence, and the one detail that identifies which is lost.
-      clearTimeout(t);
+      clearTimeout(t); ends.removeEventListener('abort', end);
       throw new Error(`could not reach ${this.backend} at ${url}: ${why}`, { cause: e });
     }
 
@@ -352,6 +352,6 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
           { status: r.status, retryAfter: r.headers.get('retry-after') });
       }
       return await r.json() as ChatResponse;
-    } finally { clearTimeout(t); }
+    } finally { clearTimeout(t); ends.removeEventListener('abort', end); }
   }
 }

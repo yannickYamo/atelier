@@ -96,6 +96,19 @@ describe('a run that is stopped has lost nothing', () => {
     expect(store.getUnfinished(L)).toBeNull();
   }, 120_000);
 
+  it('Ctrl-C at a terminal reaches the front door and the engine at once, and is passed on again: still one stop, and the piece is recorded', async () => {
+    const { L, start } = await setup(); const had = before(L);
+    await set({ byTool: { __plain: [PIECE] }, slow: { __plain: 60_000, __plainSkip: 1 } });
+    const run = start();
+    await run.saved;
+    // the whole group, as a terminal does it
+    process.kill(-run.child.pid!, 'SIGINT');
+    await run.closed;
+    expect(run.out()).toContain('That is the part the vote was about.');
+    expect(store.listInvocations(L)).toHaveLength(had + 1);
+    expect(store.listInvocations(L)[0].output).toBe(PIECE);
+  }, 120_000);
+
   it('what the run is doing is shown as it happens, with nobody at a terminal', async () => {
     const { cli, args } = await setup();
     await set({ byTool: { __plain: [PIECE] } });

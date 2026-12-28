@@ -141,7 +141,7 @@ const LISTED_RULES: Readonly<Record<string, string>> = {
 const MECHANICAL_KINDS: ReadonlySet<string> = new Set(['Typo']);
 /** Spelling-like lints: the word guards below apply to them, and only to them. */
 /** Engine categories that are the checker's taste, not a slip: never listed. */
-const PREFERENCE_KINDS: ReadonlySet<string> = new Set(['Style', 'Enhancement']);
+const PREFERENCE_KINDS: ReadonlySet<string> = new Set(['Style', 'Enhancement', 'Readability']);
 const SPELLING = (l: GrammarLint): boolean => l.rule === 'SpellCheck' || l.kind === 'Typo';
 /** Capitalised words that are not names wherever they sit (the meaning guard's own list, kept in step). */
 const NOT_NAMES: ReadonlySet<string> = new Set(['most', 'every', 'each', 'all', 'some', 'many', 'few', 'the', 'this', 'that', 'these', 'those', 'it', 'its', 'we', 'you', 'they', 'he', 'she', 'our', 'your', 'their', 'my', 'and', 'but', 'or', 'if', 'when', 'why', 'what', 'how', 'not', 'no', 'a', 'an', 'i']);

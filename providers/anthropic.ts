@@ -73,6 +73,8 @@ const alwaysAdaptive = (model: string): boolean => /^claude-(?:fable-5-2|opus-5-
  * The caller's limit stays the limit on the answer it sized; the thinking gets its own room on top. A ceiling, not a
  * target: a model that thinks little is billed for what it writes.
  */
+/** How long a reading may take: 60 s, and 15 ms a token asked for past that, to 240 s at most (4,000 tokens: 60 s; 16,000: 240 s). */
+export const READING_TIMEOUT_MS = (maxTokens: number): number => Math.max(60_000, Math.min(240_000, maxTokens * 15));
 export const THINKING_ROOM = 8000;
 const roomFor = (model: string): number => (alwaysAdaptive(model) ? THINKING_ROOM : 0);
 /** Models that rejected a `temperature` setting: asked once, then called without one. */
@@ -295,7 +297,10 @@ export class AnthropicInferenceClient implements InferenceClient {
       // Per-request, because the bound depends on how much was asked for. Without it this inherits
       // the SDK's ten-minute default on every call regardless of size, and a stalled discovery run
       // spends twenty minutes over two retries before saying anything.
-      timeout: inferenceTimeoutMs(req.maxTokens, 60_000), signal: inferenceSignal(),
+      // sixty seconds for a short reading; a reading asked for a long answer (the claim reader's 16,000 tokens, every figure of
+      // a 4,000-word piece) gets the time to write it, up to four minutes: at sixty seconds it timed out and the piece was
+      // read by the pattern check alone
+      timeout: inferenceTimeoutMs(req.maxTokens, READING_TIMEOUT_MS(req.maxTokens)), signal: inferenceSignal(),
       ...(hasInferenceDeadline() ? { maxRetries: 0 } : {}),
     });
   }

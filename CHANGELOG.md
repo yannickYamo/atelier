@@ -12,7 +12,9 @@
 - The readings of a delivered piece see all of a long piece. They stopped at 24,000 characters, so the last 600 words of a 4,000-word piece were not read against your notes and the reading was recorded as made.
 - A sentence corrected from your notes is no longer listed to check in its old wording: what is listed is read on the piece as delivered.
 - A stated length is held by one rule. "At most 4,000 words" at 4,138 was met for the check and long for the writer, which wrote the piece again.
-- The grammar check lists slips, not its own preferences: a serial comma or "excellent" for "very good" is no longer listed.
+- The grammar check lists slips, not its own preferences: a serial comma, "excellent" for "very good" or a note that a sentence is long is no longer listed.
+- The reader of names and figures has the time a long piece takes. It was stopped at sixty seconds whatever it was asked to read, so on a long piece it timed out and the piece was checked by pattern alone.
+- `atelier fix` reads a sentence with a hyphen in it. "Write-up" made the reading of the fixed sentences fail, and the fix said they were not read.
 
 ## [1.2.1] - 2026-12-27
 
