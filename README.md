@@ -1,14 +1,16 @@
 # Atelier
 
-**Atelier turns your best writing into a reusable skill for your AI agent.** Give it a few examples and your notes for the next piece. It learns how you write, asks about the points your notes leave open and drafts in your voice. Before you publish, it flags claims it can’t trace to your notes or answers.
+**Atelier writes in your voice, at scale.** Start with your own work, pieces by writers you admire, or a mix of both. You can tell Atelier what you’d like to borrow from each writer, such as the way one opens a story or another explains a technical decision.
 
-Whether you’re writing a weekly newsletter or a letter to the board, our promise is a draft you can publish with light edits and **no more than two rounds of `atelier fix`**.
+Atelier learns those patterns and captures them in a writing skill you and your team can reuse. For each new piece, you decide what you want to say and who you’re writing for. The skill keeps the voice consistent across posts, launch announcements and customer updates, even when different people write the briefs.
+
+Our promise is a draft you can publish with light edits and **no more than two rounds of `atelier fix`**.
 
 [![CI](https://github.com/yannickYamo/atelier/actions/workflows/ci.yml/badge.svg)](https://github.com/yannickYamo/atelier/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](package.json)
 
-<p align="center"><img src="docs/how-it-works.svg" alt="Atelier identifies writing habits in your examples, drafts from your notes and flags unsupported details and copied passages for review." width="100%"></p>
+<p align="center"><img src="docs/how-it-works.svg" alt="Atelier learns from writing you admire, drafts in your voice and flags unsupported details and copied passages for review." width="100%"></p>
 
 ## What it's like
 
