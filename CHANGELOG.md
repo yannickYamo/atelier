@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-27
+
 - What the reading of a piece against your notes was not sure of is now shown under the piece, beside your notes' own words ("To check: … (you gave: …)" or "(not in what you gave)"). It was thrown away before. Nothing is rewritten for it: it is yours to keep or change.
 - `atelier fix` reads the fixed piece against what you gave, as a run does, and lists what it finds. A fix used to deliver its sentences without that reading.
 - A rule not met quotes the passage the check found, under the piece.
