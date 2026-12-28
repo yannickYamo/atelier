@@ -2,7 +2,7 @@
 
 **Atelier writes in your voice, at scale.** Start with your own work, pieces by writers you admire, or a mix of both. You can tell Atelier what you’d like to borrow from each writer, such as the way one opens a story or another explains a technical decision.
 
-Atelier learns those patterns and captures them in a writing skill you and your team can reuse. For each new piece, you decide what you want to say and who you’re writing for. The skill keeps the voice consistent across posts, launch announcements and customer updates, even when different people write the briefs.
+Atelier learns those voice patterns and captures them in a writing skill you and your team can reuse. For each new piece, you decide what you want to say and who you’re writing for. The skill keeps the voice consistent across posts, launch announcements and customer updates, even when different people write the briefs and you steer the goals and the meaning.
 
 Our promise is a draft you can publish with light edits and **no more than two rounds of `atelier fix`**.
 
@@ -35,7 +35,7 @@ Engineering blog posts, to share what one team changed and what it learned.
 "posts" is ready.
 ```
 
-Atelier shows you the sentence behind each observation. You can accept its description of what the posts are for or write your own.
+Atelier shows you the sentence behind each observation but also how writting taste was extracted. You can accept its description of what the posts are for or write your own.
 
 You can also use your company’s best articles or essays by a writer you admire. Atelier uses them as examples of how to write and checks new drafts for passages copied from them.
 
@@ -152,10 +152,10 @@ No writing of your own to try it on? [examples/blog](examples/blog) has six samp
 ## Questions you might have
 
 **How is this different from pasting my posts into Claude or ChatGPT?**
-The difference shows up the next time you write. Atelier can reuse your published edits, ask about gaps in the new brief and check the draft against rules you’ve already set. In our [November tests](#how-it-compares), a model judge preferred Atelier’s draft for voice on 11 briefs and the version written by pasting examples and reviewing once on 3. The other 7 decisions were split.
+The difference is on how Atelier detect writing taste and what it does with it. It can reuse your published edits, ask about gaps in the new brief and check the draft against rules you’ve already set. In our [November tests](#how-it-compares), a model judge preferred Atelier’s draft for voice on 11 briefs and the version written by pasting examples and reviewing once on 3. 
 
 **Isn't this just a good system prompt?**
-A prompt works well when you can describe exactly what you want. You might never think to specify that you open incident reports with the cost of the failure. Atelier can pick up that habit from your previous reports and show you the sentences it learned from.
+A prompt works well when you can describe exactly what you want. For example are you able to describe clearly why you like a piece of writing?  There is also objective and context. You might never think to specify that you open incident reports with the cost of the failure. Atelier can pick up that habit from your previous reports and show you the sentences it learned from.
 
 **How is it different from a prompt optimiser like DSPy or GEPA?**
 DSPy and GEPA can optimise a prompt against a score you define. Atelier helps you decide what to measure in the first place. It proposes rules from your examples, keeps your explicit rules in your words and tests generated checks against your work before they can block a draft.
@@ -164,10 +164,10 @@ DSPy and GEPA can optimise a prompt against a score you define. Atelier helps yo
 An LLM judge can score the draft against a rubric. Atelier also points you to the specific sentence and the source behind a concern. If a draft says “all customers” and your notes say “pilot customers,” the review can show you both versions.
 
 **Does it take out the AI sound?**
-Atelier checks for common patterns in AI writing, including stock phrases like “that’s the whole game.” It also looks at how often you use devices such as em dashes in your own work. If there’s a phrase you keep editing out, add it with `atelier tells --skill posts --add "<phrase>"` so Atelier checks for it in future drafts.
+Atelier checks for common patterns in AI writing, including stock phrases like “that’s the whole game.” or :"it's not X but Y" it has an anti-Ai-slop rule to ensure the baseline is as human sounding as possible. It also looks at how often you use devices such as em dashes in your own work. If there’s a phrase you keep editing out, add it with `atelier tells --skill posts --add "<phrase>"` so Atelier checks for it in future drafts.
 
 **Does it make things up?**
-It can. In a blind test, Atelier caught all 46 invented details we planted. It also flagged 9 of 48 clean drafts. In a separate test across 11 briefs, we found **35% fewer details unsupported by the notes** in Atelier’s drafts than in drafts written by pasting the examples and reviewing once (52 versus 80, using the same checker). Forecasts and hypothetical claims can still slip through.
+It can of course as it is still deterministic but entropy is massively reduced. In a blind test, Atelier caught all 46 invented details we planted. It also flagged 9 of 48 clean drafts. In a separate test across 11 briefs, we found **35% fewer details unsupported by the notes** in Atelier’s drafts than in drafts written by pasting the examples and reviewing once (52 versus 80, using the same checker). Forecasts and hypothetical claims can still slip through.
 
 **What does it cost?**
 On Claude, a typical piece takes about three minutes and costs $0.40 to $0.50. You pay your model provider directly. Checking a personal story against your account adds a review step. Use `--cap` to set a budget.
@@ -184,7 +184,7 @@ Atelier sends your writing to the model provider you configure. It stores run re
 An agency can keep one skill per client, a content team one per voice. For strategy documents and PRDs, use Atelier to explain a decision you’ve made. The [evaluations](EVALS.md) cover where it helps and where it falls short.
 
 **Do I still need to read it?**
-Yes. Atelier can flag a number that’s missing from your notes. You’re still the best judge of whether the argument is convincing, the reader has enough context and the conclusion is worth acting on.
+Yes and you should! Atelier can flag a number that’s missing from your notes. You’re still the best judge of whether the argument is convincing and most importantly; the voice. 
 
 ## How it compares
 
@@ -215,7 +215,7 @@ Writing is where I’m starting. The longer-term question is how much of an expe
 
 ## Why I built it
 
-I built Atelier because I caught myself signing off on AI drafts I hadn’t fully read. I wanted an editor that would ask what I meant before writing, show me where the draft took liberties and remember the corrections I made before publishing.
+I built Atelier because I wanted to move faster writing, blog, articles, white paper, marketing campaigns my own voice. I wanted an editor that would ask what I meant before writing, show me where the draft took liberties and remember the corrections I made before publishing. Atelier will also help you get clarity in your writing and can be your best assistant. 
 
 ## More
 
