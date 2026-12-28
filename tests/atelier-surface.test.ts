@@ -74,8 +74,9 @@ const HELD = {
 // 18 Dec 2026 (field feedback): +5 lines. The claim reading starts on the piece as reviewed, beside the checks of names and figures, and the wait is said; planned work said as done is named to the review.
 // 27 Dec 2026 (the owner's go, after a field run): +11 lines on both sides, no new reading and no new check. A reading on a model that always thinks is sent room for the thinking above its answer (it was cut off and reported as a reader that failed), and a sentence carrying the person's own notes is never dropped as talk of the piece's making.
 // 27 Dec 2026 (the owner's go, after the retest): +17 lines and +9 on verify's side, no new reading. What the claim reading hesitated over is kept and shown beside the notes' words (code had discarded it, and with it everything an editor then caught by hand); a rule not met quotes the passage found.
-  'cli/direct.ts': { files: 148, lines: 35498 },
-  'cli/commands/verify.ts': { files: 123, lines: 30820 },
+// 27 Dec 2026 (the owner's go, release 1.2.1): +3 lines and +6 on verify's side, no new reading. A claim reader that fails during a check says the failure alone; its standing stays with the full account.
+  'cli/direct.ts': { files: 148, lines: 35501 },
+  'cli/commands/verify.ts': { files: 123, lines: 30826 },
 } as const;
 const READINGS_HELD = 43;
 

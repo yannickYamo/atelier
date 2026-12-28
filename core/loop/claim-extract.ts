@@ -98,6 +98,8 @@ export interface ClaimSensor {
   reading(text: string): ClaimReading | undefined;
   /** things the person should know about how the check ran (a failed call, a fallback) */
   readonly notes: string[];
+  /** How many of `notes` are the reader's standing (said before any text was read): the full account's, never said because a reading failed. */
+  readonly standing?: number;
   /** the reader's version (READER_VERSION) when a model reads; null for the pattern check */
   readonly version: string | null;
   /** a model reader whose (model, version) pair a qualification result stands behind */
@@ -647,6 +649,7 @@ export function modelSensor(client: InferenceClient, budget: Budget, model: stri
   } else if (!qualified) {
     notes.push(`${named} is not qualified: what it finds is reported as a warning (UNSOURCED·reader), and the pattern check decides what fails`);
   }
+  const standing = notes.length;
   const context = `THE AUTHOR'S MATERIAL (what they supplied; anything here is theirs to use):\n<material>\n${ctx.material.trim() || '(none)'}\n</material>\n\nTHE TASK THEY GAVE:\n<task>\n${ctx.task.trim() || '(none)'}\n</task>`;
   const sensor: ClaimSensor = {
     get candidates(): ClaimSensor {
@@ -655,7 +658,7 @@ export function modelSensor(client: InferenceClient, budget: Budget, model: stri
       return { ...gatePattern, get gate() { return 'pattern' as const; }, reading: (text) => sensor.reading(text) ?? gatePattern.reading(text) };
     },
     get instrument() { return degraded ? `pattern check (${named} degraded after it failed: ${failure}; every text is read by the pattern check since)` : live; },
-    notes, version: READER_VERSION, qualified,
+    notes, standing, version: READER_VERSION, qualified,
     get gate() { return readerGates && !degraded ? 'reader' as const : 'pattern' as const; },
     get degraded() { return degraded; },
     get spentUsd() { return budget.spentUsd; },

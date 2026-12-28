@@ -127,7 +127,10 @@ export async function verify(): Promise<void> {
   // --report, and without it only where the reader failed or was made to gate unmeasured.
   const sensorNotes = (): void => {
     const sn = checks.claimSensor;
-    if (sn && (argv.includes('--report') || sn.degraded || (sn.gate === 'reader' && !sn.qualified))) for (const n of sn.notes) console.error(`(${n})`);
+    if (!sn) return;
+    // a reader that failed is said; its standing is said with it only in the full account, or where it gates unmeasured
+    const full = argv.includes('--report') || (sn.gate === 'reader' && !sn.qualified);
+    if (full || sn.degraded) for (const n of full ? sn.notes : sn.notes.slice(sn.standing ?? 0)) console.error(`(${n})`);
   };
   if (argv.includes('--repair')) {
     const budget = { spentUsd: 0, capUsd: numericFlag('--cap', 1), maxCalls: numericFlag('--max-calls', 4) };
