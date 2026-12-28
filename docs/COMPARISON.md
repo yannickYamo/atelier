@@ -74,5 +74,21 @@ deletes what fails rather than flagging it.
 **Against fine-tuning:** weights can't be diffed against what you meant. A standard can, and it moves to
 another model tomorrow without retraining.
 
+**The tools people reach for.** These are the tools people reach for when they want an agent that writes better.
+
+| Tool | GitHub stars (25 Nov 2026) | What it does | What it needs | Where Atelier differs |
+|---|---|---|---|---|
+| [Anthropic skills](https://github.com/anthropics/skills) (skill-creator) | 200k | A model writes a skill from your examples and instructions | Your examples | Atelier writes from your pieces whole, asks what only you know, and checks every piece it writes |
+| [DSPy](https://github.com/stanfordnlp/dspy) | 39k | Compiles and optimises prompts for a program | A metric and training examples (32 or more for SIMBA) | Atelier needs no metric: your finished pieces are the standard |
+| [SkillOpt](https://github.com/microsoft/SkillOpt) | 19k | Trains a reusable skill by accepting edits that raise a score | Automatic verifiers or exact-match scores | Writing has no exact score. Atelier holds the parts that can be counted and shows you the rest |
+| [GEPA](https://github.com/gepa-ai/gepa) | 7.6k | Reflective search: a model proposes prompt changes, kept when the score rises | A score and a validation set | Your rules stay in your words. No search rewrites them |
+| [darwin-skill](https://github.com/alchaincyf/darwin-skill) | 7k | Evolves a Claude Code skill: evaluate, improve, keep or revert | An evaluation rubric | Atelier learns the rubric itself from your work |
+
+**Why an optimiser alone isn't enough for writing.** An optimiser needs a score, and writing has no exact one. The 2026 research shows what that costs:
+
+- In a multi-seed study, an optimiser's gain on its validation tasks was about 2.6 times its gain on held-out tasks in the main run (1.3 to 2.6 times across three seeds), and a hand-written version of the recipe it found recovered about 57% of the held-out gain ([arXiv 2610.12601](https://arxiv.org/abs/2610.12601)).
+- Prompts optimised against a strict judge picked up case-specific details the authors read as memorisation, and transferred less well to a lenient judge than the reverse ([arXiv 2604.20726](https://arxiv.org/abs/2604.20726)).
+- SkillOpt's own paper says its gate is most directly applicable where tasks have automatic verifiers, and names reward-free or preference-driven gates for open-ended tasks as future work ([arXiv 2605.23904](https://arxiv.org/abs/2605.23904)).
+
 
 [← README](../README.md)
