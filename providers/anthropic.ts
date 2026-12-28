@@ -9,7 +9,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { InferenceClient, InferenceRequest, InferenceResult, InferenceTermination } from '../core/inference/client.js';
-import { budgetUsd, inferenceTimeoutMs, INFERENCE_MAX_RETRIES, countAdapterRetry, hasInferenceDeadline, recordDiscardedUsage, GenerationIncomplete, ModelUnavailable, isUnknownModel } from '../core/inference/client.js';
+import { budgetUsd, inferenceTimeoutMs, inferenceSignal, INFERENCE_MAX_RETRIES, countAdapterRetry, hasInferenceDeadline, recordDiscardedUsage, GenerationIncomplete, ModelUnavailable, isUnknownModel } from '../core/inference/client.js';
 import { ANTHROPIC_PRICING, costOf, priceFor, type Pricing } from './pricing.js';
 import { traceCall } from '../core/state/trace.js';
 
@@ -236,7 +236,7 @@ export class AnthropicInferenceClient implements InferenceClient {
           ...(req.variableBlock ? [{ type: 'text' as const, text: req.variableBlock, ...(req.cacheVariableBlock ? { cache_control: { type: 'ephemeral' as const } } : {}) }] : []),
         ],
         messages: [{ role: 'user', content: req.userMessage }],
-      }, { timeout: inferenceTimeoutMs(req.maxTokens, 180_000), ...(hasInferenceDeadline() ? { maxRetries: 0 } : {}) }).finalMessage();
+      }, { timeout: inferenceTimeoutMs(req.maxTokens, 180_000), signal: inferenceSignal(), ...(hasInferenceDeadline() ? { maxRetries: 0 } : {}) }).finalMessage();
     } catch (e) {
       if (refusesTemperature(e) && temperature !== undefined) { noTemperature.add(this.modelId); countAdapterRetry(); return this.completePlain(req, plain); }
       // A model that takes no effort setting: remembered, and the piece asked for again without it.
@@ -295,7 +295,7 @@ export class AnthropicInferenceClient implements InferenceClient {
       // Per-request, because the bound depends on how much was asked for. Without it this inherits
       // the SDK's ten-minute default on every call regardless of size, and a stalled discovery run
       // spends twenty minutes over two retries before saying anything.
-      timeout: inferenceTimeoutMs(req.maxTokens, 60_000),
+      timeout: inferenceTimeoutMs(req.maxTokens, 60_000), signal: inferenceSignal(),
       ...(hasInferenceDeadline() ? { maxRetries: 0 } : {}),
     });
   }

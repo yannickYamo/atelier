@@ -11,7 +11,7 @@
 import { deliveryLine } from '../../core/eval/consequence.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { ASK_FD } from '../direct.js';
-import { DATA, VALUED_OPTIONS, argv, die, flag, loadSession, boundMaterial } from '../runtime.js';
+import { DATA, VALUED_OPTIONS, argv, die, flag, loadSession, boundMaterial, PROGRESS } from '../runtime.js';
 import * as store from '../../core/state/store.js';
 import { renderRunCard, type RunCard } from '../../core/eval/run-card.js';
 import { OTHER_MODEL_NOTE, DECLINED_NOTE } from '../guided.js';
@@ -157,11 +157,30 @@ export async function run(): Promise<void> {
   const engine = await new Promise<{ code: number; out: string; err: string }>((done) => {
     const child = spawn(process.execPath, [...process.execArgv, process.argv[1], ...engineArgs, '--json'],
       { env: { ...process.env, [ASK_FD]: asking ? '3' : '' }, stdio: asking ? ['inherit', 'pipe', 'pipe', process.stderr] : ['ignore', 'pipe', 'pipe'] });
-    let out = ''; let err = '';
+    let out = ''; let err = ''; let partial = '';
     child.stdout?.setEncoding('utf8').on('data', (d: string) => { out += d; });
-    child.stderr?.setEncoding('utf8').on('data', (d: string) => { err += d; });
-    child.on('error', (e) => { done({ code: 1, out, err: `${err}atelier: ${e.message}\n` }); });
-    child.on('close', (code) => { done({ code: code ?? 1, out, err }); });
+    // WHAT THE RUN IS DOING IS SHOWN AS IT COMES (cli/runtime.ts, `progress`), to a person and to a script alike; the rest
+    // of the engine's stream is its account of the run, read whole afterwards as before. With nothing new for fifteen
+    // seconds, one line says the run is still at work, on what, and for how long.
+    const began = Date.now(); let stage = asking ? 'reading your request' : 'writing'; let lastSaid = Date.now();
+    const tell = (line: string): void => { process.stderr.write(`${line}\n`); lastSaid = Date.now(); };
+    const beat = setInterval(() => {
+      if (Date.now() - lastSaid < 15_000) return;
+      const sec = Math.round((Date.now() - began) / 1000);
+      tell(`still at work (${Math.floor(sec / 60)}m ${sec % 60}s): ${stage}`);
+    }, 5_000);
+    child.stderr?.setEncoding('utf8').on('data', (d: string) => {
+      const lines = (partial + d).split('\n'); partial = lines.pop() ?? '';
+      for (const l of lines) { if (l.startsWith(PROGRESS)) { stage = l.slice(PROGRESS.length); tell(stage); } else err += `${l}\n`; }
+    });
+    // A STOP ASKED OF THIS COMMAND IS PASSED ON, AND THE RUN IS WAITED FOR: the engine ends its model calls and records the
+    // piece it has (cli/commands/invoke.ts), so what comes back is the piece with its unfinished checks said.
+    const pass = (sig: NodeJS.Signals) => (): void => { stage = 'stopping: saving the piece as it stands'; tell(stage); child.kill(sig); };
+    const onTerm = pass('SIGTERM'); const onInt = pass('SIGINT');
+    process.once('SIGTERM', onTerm); process.once('SIGINT', onInt);
+    const finish = (r: { code: number; out: string; err: string }): void => { clearInterval(beat); process.off('SIGTERM', onTerm); process.off('SIGINT', onInt); done(r); };
+    child.on('error', (e) => { finish({ code: 1, out, err: `${err}${partial}atelier: ${e.message}\n` }); });
+    child.on('close', (code) => { finish({ code: code ?? 1, out, err: err + partial }); });
   });
   let result: EngineRun | null = null;
   try { result = JSON.parse(engine.out) as EngineRun; } catch { /* the engine said why on its own stream */ }
@@ -171,6 +190,9 @@ export async function run(): Promise<void> {
   if (!result || work === null) {
     const at = engine.err.search(/^atelier: /m);
     process.stderr.write(typed.report || at < 0 ? engine.err : engine.err.slice(at));
+    // THE PIECE OF A RUN THAT DID NOT FINISH IS NOT LOST: where it is, and that the same request picks it up
+    const left = store.getUnfinished(L);
+    if (left) process.stderr.write(`Your piece was saved before the run stopped (${left.text.trim().split(/\s+/).length} words, ${left.stage === 'draft' ? 'as drafted' : 'as reviewed'}): ${store.unfinishedPath(L)}\nRun the same request again and it starts from that piece, not from nothing.\n`);
     process.exitCode = engine.code || 1; return;
   }
   // the engine's one line on a change of model (cli/commands/invoke.ts, `checkedBinding`) is the person's to read

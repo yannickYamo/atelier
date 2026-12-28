@@ -39,6 +39,9 @@ let refuseNext = {};
 let cutNext = {};
 // how many prose calls the current script has answered (`byTool.__plain`)
 let plainServed = 0;
+// `slow: { <tool>: ms, __plain: ms, __plainSkip: n }` answers calls of that tool (or prose calls after the first n) only
+// after ms: a model that is slow, so a test can stop a run while a call is in flight.
+let slow = {};
 
 const server = createServer((req, res) => {
   let body = '';
@@ -56,6 +59,7 @@ const server = createServer((req, res) => {
       emptyNext = parsed.emptyNext && typeof parsed.emptyNext === 'object' ? { ...parsed.emptyNext } : {};
       refuseNext = parsed.refuseNext && typeof parsed.refuseNext === 'object' ? { ...parsed.refuseNext } : {};
       cutNext = parsed.cutNext && typeof parsed.cutNext === 'object' ? { ...parsed.cutNext } : {};
+      slow = parsed.slow && typeof parsed.slow === 'object' ? { ...parsed.slow } : {};
       if (parsed.byTool) { byTool = parsed.byTool; } else { payload = parsed; byTool = null; }
       plainServed = 0;
       res.end('{"ok":true}'); return;
@@ -65,6 +69,8 @@ const server = createServer((req, res) => {
     count += 1; bodies.push(body);
     if (failNext > 0) { failNext -= 1; res.statusCode = 500; res.end('{"error":"scripted failure"}'); return; }
     { const key = JSON.parse(body || '{}')?.tools?.[0]?.function?.name ?? '__plain';
+      const wait = key === '__plain' ? (plainServed >= (slow.__plainSkip ?? 0) ? slow.__plain : 0) : slow[key];
+      if (wait > 0) { const end = res.end.bind(res); res.end = (x) => { setTimeout(() => { try { end(x); } catch { /* the caller left */ } }, wait); return res; }; }
       if (refuseNext[key] > 0) { refuseNext[key] -= 1; res.end(JSON.stringify({ choices: [{ finish_reason: 'content_filter', message: {} }], usage: { prompt_tokens: 10, completion_tokens: 0 } })); return; }
       if (cutNext[key] > 0) { cutNext[key] -= 1; res.end(JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: 'Half a piece, cut off where the' } }], usage: { prompt_tokens: 10, completion_tokens: 50 } })); return; } }
     // A CALL WITH NO TOOL IS A PIECE WRITTEN AS PROSE (the direct writer, `plain` requests): answered with text. Scripted

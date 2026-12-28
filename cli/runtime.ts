@@ -185,6 +185,14 @@ export const flagAll = (f: string): string[] =>
 /** Every value of a repeatable option, kept whole: a free line of the person's (`--admire a.md=I like the openings, and the pace`) has commas in it. */
 export const flagEach = (f: string): string[] => occurrences(f.replace(/^--/, '')).map((x) => x.trim()).filter(Boolean);
 
+/**
+ * WHAT A RUN IS DOING NOW, for whoever waits on it. The engine's other lines are its account of the run, kept for the
+ * report; these are shown as they come by the front door (cli/commands/run.ts), also where nobody is at a terminal: a
+ * script or an agent that drove a run saw nothing for fifteen minutes and killed it.
+ */
+export const PROGRESS = '~ ';
+export const progress = (line: string): void => { process.stderr.write(`${PROGRESS}${line}\n`); };
+
 export const flag = (f: string): string | undefined => {
   const name = f.replace(/^--/, '');
   // A single-valued option given twice is refused, not resolved: last-wins is a silent choice

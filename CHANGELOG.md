@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-28
+
+- A piece is saved the moment it is drafted, and again once it is reviewed. A run stopped before its checks finish (a script's timeout, a closed terminal) leaves it on disk and says where. The same request run again starts from that piece and writes no new draft; `atelier fix` says so where the stopped run is the only one.
+- A run asked to stop (Ctrl-C, or a signal from the script that started it) ends its model calls, records the piece it has and hands it over, with the checks it did not finish said as not made. A second signal ends it at once.
+- What a run is doing is shown as it happens, also to a script or an agent: the draft written and saved, the review, the checks. With nothing new for fifteen seconds, one line says it is still at work and on what.
+- A call ends at the run's deadline however its reply arrives. A reply streamed slowly past the deadline used to be taken whole.
+- `atelier verify --taste` reads every rule of judgement. It had three model calls whatever the number of rules, so past twelve rules it stopped with none read; it now gets what its rules need. `--max-calls` is kept: the rules it cannot reach come back as not read.
+- The readings of a delivered piece see all of a long piece. They stopped at 24,000 characters, so the last 600 words of a 4,000-word piece were not read against your notes and the reading was recorded as made.
+- A sentence corrected from your notes is no longer listed to check in its old wording: what is listed is read on the piece as delivered.
+- A stated length is held by one rule. "At most 4,000 words" at 4,138 was met for the check and long for the writer, which wrote the piece again.
+- The grammar check lists slips, not its own preferences: a serial comma or "excellent" for "very good" is no longer listed.
+
 ## [1.2.1] - 2026-12-27
 
 - When the reader that checks figures and names against your notes fails during `atelier verify`, the line under the result says that it failed and what read the text instead. It no longer adds a line about the reader's standing, which belongs to `--report`.

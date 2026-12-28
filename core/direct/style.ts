@@ -21,6 +21,7 @@
 // not read, never held. A habit the build read with no quote of the author's is never asked.
 
 import type { Reading } from '../inference/reading.js';
+import { PIECE_READ_MAX } from './strength.js';
 
 /** One thing read on the piece: an author's habit, or a step of their method no check reads. */
 export interface StyleItem {
@@ -75,7 +76,7 @@ export const STYLE_READ: Reading<StyleInput, StyleReading> = {
       steps.length ? `Steps of the author's method:\n${steps.map((s) => `- [${s.id}] ${s.text}`).join('\n')}` : '',
       answers.length ? `What the author settled for this piece before it was written (held when the piece carries it out):\n${answers.map((a) => `- [${a.id}] ${a.text}`).join('\n')}` : '',
       input.pieces?.trim() ? `The author's pieces, whole:\n${input.pieces}\n\n${input.request?.trim() ? `What was asked of the piece:\n<request>${input.request.trim().slice(0, 4000)}</request>\n\n` : ''}${DRIFT_ASK}` : '',
-      `The piece:\n<piece>\n${input.piece.slice(0, 24_000)}\n</piece>`].filter(Boolean).join('\n\n');
+      `The piece:\n<piece>\n${input.piece.slice(0, PIECE_READ_MAX)}\n</piece>`].filter(Boolean).join('\n\n');
   },
   // nothing to read, or nothing to read it on: no call
   decide(input) { return (input.items.length || input.pieces?.trim()) && input.piece.trim() ? null : { found: [] }; },

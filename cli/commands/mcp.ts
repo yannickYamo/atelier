@@ -43,7 +43,7 @@ import { spawnSync } from 'node:child_process';
 import * as store from '../../core/state/store.js';
 import { describeVerify } from '../../core/observers/verify.js';
 import { checkDraftAsync } from '../../core/loop/run-repair.js';
-import { describeTaste, vetoMisses, actsAsMiss } from '../../core/taste/reader.js';
+import { describeTaste, vetoMisses, actsAsMiss, tasteAllowance } from '../../core/taste/reader.js';
 import { recordTaste } from './taste.js';
 import { checkClass } from '../../core/observers/doc-class.js';
 import { observerFor } from '../../core/observers/registry.js';
@@ -164,8 +164,8 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ text
     let taste: { verdicts: unknown[]; text: string; failed: boolean; couldNotRun?: boolean } | null = null;
     if (args.taste === true) {
       try {
-        const { readings, permissions, held } = await recordTaste(L, v, text, typeof args.task === 'string' ? args.task : null, null,
-          { spentUsd: 0, capUsd: 1, maxCalls: 3 });
+        const allowed = tasteAllowance(v, 1);
+        const { readings, permissions, held } = await recordTaste(L, v, text, typeof args.task === 'string' ? args.task : null, null, allowed.budget, null, true, allowed.bounds);
         taste = { text: describeTaste(readings, new Map(v.requirements.map((r) => [r.requirementId, r])), permissions.veto, held),
           failed: vetoMisses(readings, permissions.veto).length > 0,
           verdicts: held ? [] : readings.map((r) => ({ rule: r.requirementId, verdict: r.verdict, kind: r.kind ?? null, quote: r.quote ?? null, why: r.why,

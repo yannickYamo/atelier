@@ -94,7 +94,7 @@ import { tastePermissions } from '../../core/taste/calibration.js';
 import { refineTaste } from '../../core/taste/repair.js';
 import { overlapIndex, formTokensOut, sentencesKept, sentencesAdded } from '../../core/observers/overlap.js';
 import { recordTaste, readerModel, readerClient as readerClientFor } from './taste.js';
-import { processSpentUsd, processSpendByPurpose, spendBetween, type Budget, type InferenceClient, type SpendPurpose } from '../../core/inference/client.js';
+import { processSpentUsd, stopInferenceNow, processSpendByPurpose, spendBetween, type Budget, type InferenceClient, type SpendPurpose } from '../../core/inference/client.js';
 import { countWords, wordsWritten } from '../../core/eval/size.js';
 import { MATERIAL_NOT_BOUND, CONDITIONAL_NOT_BOUND } from '../../core/eval/record-build.js';
 import { statedLength, statedLengths, againstStated, statedBounds, notHeldBecause, inWords, ownLengthBand, againstBand, type StatedLength } from '../../core/intake/length.js';
@@ -500,6 +500,10 @@ async function invokeRun(machine: 'json' | 'answer' | null): Promise<void> {
     const spentBefore = spentAtRoute;
     const ledgerBefore = processSpendByPurpose();
     const traceFrom = inferenceTrace().length;
+    // A STOP ASKED OF THE RUN ENDS ITS MODEL CALLS, NOT THE RUN: what it has written is recorded and handed over, with the
+    // checks it could not finish said as not made. A second signal ends it at once, as before.
+    const stop = (): void => { stopInferenceNow(); };
+    process.once('SIGTERM', stop); process.once('SIGINT', stop);
     const d = await withDirectLimits(async () => {
       const held = std.latitude ? await runLatitude(std, asked, contextJudgeModel()) : null;
       return runDirect({ L, sv, std, name, asked, material, client, binding, spentBefore,

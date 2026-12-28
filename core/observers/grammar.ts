@@ -140,6 +140,8 @@ const LISTED_RULES: Readonly<Record<string, string>> = {
 /** Engine categories allowed whole: a Typo is a fixed table of common slips ("teh"), held to the spelling guards. */
 const MECHANICAL_KINDS: ReadonlySet<string> = new Set(['Typo']);
 /** Spelling-like lints: the word guards below apply to them, and only to them. */
+/** Engine categories that are the checker's taste, not a slip: never listed. */
+const PREFERENCE_KINDS: ReadonlySet<string> = new Set(['Style', 'Enhancement']);
 const SPELLING = (l: GrammarLint): boolean => l.rule === 'SpellCheck' || l.kind === 'Typo';
 /** Capitalised words that are not names wherever they sit (the meaning guard's own list, kept in step). */
 const NOT_NAMES: ReadonlySet<string> = new Set(['most', 'every', 'each', 'all', 'some', 'many', 'few', 'the', 'this', 'that', 'these', 'those', 'it', 'its', 'we', 'you', 'they', 'he', 'she', 'our', 'your', 'their', 'my', 'and', 'but', 'or', 'if', 'when', 'why', 'what', 'how', 'not', 'no', 'a', 'an', 'i']);
@@ -431,6 +433,9 @@ export function readGrammar(text: string, params: Measurement['params'], context
     // (c) not in the list. A capital the checker proposes (a heading's title case, a sentence the author starts
     // small) is the author's styling and is not listed: it buried the real slips. Anything else it proposes is listed.
     if (label === null && l.kind === 'Capitalization') continue;
+    // nor is a preference of the checker's: a serial comma, "excellent" for "very good". Neither is an error, and listed
+    // beside real slips they were the first thing a person had to read past.
+    if (label === null && PREFERENCE_KINDS.has(l.kind)) continue;
     if (label === null) { note('the checker proposes a change this rule does not make'); continue; }
     if (Object.hasOwn(LISTED_RULES, l.rule)) { note(LISTED_RULES[l.rule]); continue; }   // a legitimate reading exists
     let fix = l.replacement;
