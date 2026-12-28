@@ -104,9 +104,9 @@ Don't like something? Say it in your own words: `atelier fix "open on the 2.3 re
 
 ## Why this exists
 
-Every team runs agents now, and out of the box they all sound the same. What's scarce is your own standard: how you open, what you cut, what you'd never say. Most of it was never written down. You know good when you see it.
+A team’s writing standards are often easier to spot in finished work than to describe in a prompt. They show up in how you open a piece, what you cut and what you’d never say.
 
-The other problem is trust. Fluent drafts invent. They add a survey, a figure, a story that sounds like yours because it was built from yours. You're the one who signs it. When writing gets cheap, checking it becomes the hard part.
+The other problem is trust. A draft can sound like you and still include a survey, a figure or a story that never appeared in your notes. You're the one who signs it, and when writing gets cheap, checking it becomes the hard part.
 
 Atelier handles both. It learns the standard from finished work, so you don't have to describe it. And it reads every piece against your notes before the piece reaches you.
 
