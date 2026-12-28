@@ -55,24 +55,25 @@ export const cellsOf = (row: string): number => row.trim().replace(/^\|/, '').re
 /** What the reading is shown: the person's words and the piece's sentences, in order (numbered from 1). */
 export interface FixScopeInput { readonly instruction: string; readonly sentences: readonly string[] }
 /** What the instruction is about: the sentences named, or the whole piece. */
-export type FixScope = { readonly kind: 'SPANS'; readonly ids: readonly number[]; /** an addition: the sentence it goes after (0: before the first) */ readonly after?: number } | { readonly kind: 'WHOLE' };
+export type FixScope = { readonly kind: 'SPANS'; readonly ids: readonly number[]; /** an addition: the sentence it goes after (0: before the first) */ readonly after?: number; /** the addition stands as a paragraph of its own */ readonly ownParagraph?: true } | { readonly kind: 'WHOLE' };
 
 export const FIX_SCOPE_SYSTEM = `You are shown a finished piece of writing, sentence by sentence, each with its number, and what the person who asked for it wants changed, in their words.
 
 Say which sentences the change is about: the numbers of every sentence that has to change for the instruction to be carried out, and no other. A sentence that only sits near one that changes is not about it. When the person names, quotes or points to several sentences, list every one of them. When the instruction moves something to another place ("open on…", "end with…", "move … up"), list the sentences where it stands now as well as the ones where it goes: left where it was, it would be said twice.
 
-If the instruction only adds something (a new sentence, or one to put back) and no sentence of the piece has to change for it, give no numbers and set after to the number of the sentence it should come after (0 to put it first). Otherwise set after to null.
+If the instruction only adds something (a new sentence, or one to put back) and no sentence of the piece has to change for it, give no numbers and set after to the number of the sentence it should come after (0 to put it first), and set ownParagraph to true where they ask for a paragraph of its own ("a closing paragraph", "a new paragraph after…"). Otherwise set after to null and ownParagraph to false.
 
 If the instruction is about the whole piece (its tone throughout, its length overall, its structure, "write it again"), and no list of sentences would carry it, set whole to true and give no numbers. A limit said beside a named change ("and keep it under 400 words", "change nothing else") does not make the instruction about the whole piece: list the sentences of the named change.`;
 
 export const FIX_SCOPE_SCHEMA: Record<string, unknown> = {
   type: 'object',
-  properties: { sentences: { type: 'array', items: { type: 'integer' } }, after: { type: ['integer', 'null'] }, whole: { type: 'boolean' } },
-  required: ['sentences', 'after', 'whole'], additionalProperties: false,
+  properties: { sentences: { type: 'array', items: { type: 'integer' } }, after: { type: ['integer', 'null'] }, ownParagraph: { type: 'boolean' }, whole: { type: 'boolean' } },
+  required: ['sentences', 'after', 'ownParagraph', 'whole'], additionalProperties: false,
 };
 
 export const FIX_SCOPE: Reading<FixScopeInput, FixScope> = {
-  id: 'fix-scope', version: '4',
+  // v5 (27 Dec 2026): an addition asked for as a paragraph of its own is placed as one.
+  id: 'fix-scope', version: '5',
   system: FIX_SCOPE_SYSTEM, schema: FIX_SCOPE_SCHEMA,
   toolName: 'emit_fix_scope', toolDescription: 'The numbers of the sentences the instruction is about, or the sentence an addition goes after, or whole: true when it is about the whole piece.',
   maxTokens: 400, estimateUsd: 0.005,
@@ -90,7 +91,7 @@ export const FIX_SCOPE: Reading<FixScopeInput, FixScope> = {
     if (ids.length) return { kind: 'SPANS', ids };
     // an addition, anchored on the sentence it follows (the first, when it goes before everything)
     const after = typeof r.after === 'number' && Number.isInteger(r.after) && r.after >= 0 && r.after <= input.sentences.length ? r.after : null;
-    return after === null ? null : { kind: 'SPANS', ids: [Math.max(1, after)], after };
+    return after === null ? null : { kind: 'SPANS', ids: [Math.max(1, after)], after, ...((raw as { ownParagraph?: unknown }).ownParagraph === true ? { ownParagraph: true as const } : {}) };
   },
   // No model, or nothing grounded: no meaning is read, and the piece is written again whole.
   floor() { return { kind: 'WHOLE' }; },
@@ -149,12 +150,13 @@ export const additionAsk = (after: number): string => `The person is adding to t
  * THE ADDITION, PLACED BY CODE. What the writer wrote goes beside the anchor, which stands word for word by construction
  * (a writer that echoed the anchor on its side has the echo taken off, never doubled). Null where nothing was added.
  */
-export function besideAnchor(anchor: string, reply: string, after: number): { readonly text: string; readonly added: string } | null {
+export function besideAnchor(anchor: string, reply: string, after: number, ownParagraph = false): { readonly text: string; readonly added: string } | null {
   const a = anchor.trim(); let r = reply.trim();
   if (after === 0 ? r.endsWith(a) : r.startsWith(a)) r = (after === 0 ? r.slice(0, r.length - a.length) : r.slice(a.length)).trim();
   if (!r || r === a) return null;
   const lead = anchor.slice(0, anchor.length - anchor.trimStart().length); const tail = anchor.slice(anchor.trimEnd().length);
-  return { text: after === 0 ? `${lead}${r} ${a}${tail}` : `${lead}${a} ${r}${tail}`, added: r };
+  const gap = ownParagraph ? '\n\n' : ' ';
+  return { text: after === 0 ? `${lead}${r}${gap}${a}${tail}` : `${lead}${a}${gap}${r}${tail}`, added: r };
 }
 
 export function fixWriterPrompt(text: string, t: Pick<RepairTarget, 'text'>, instruction: string, keepOut: readonly string[], earlier: Earlier = {}): string {
@@ -257,7 +259,7 @@ export interface SurgicalResult {
  */
 export async function fixSpans(client: InferenceClient, budget: Budget, text: string, ids: readonly number[], instruction: string, removed: readonly string[],
   /** the person's material and own words: a new figure or name may come from it (./repair.ts); wording found in `own` is never "removed" */
-  given: { readonly material?: string; readonly own?: string; /** an addition: the sentence it goes after (0: first) */ readonly after?: number } = {}, earlier: Earlier = {}): Promise<SurgicalResult> {
+  given: { readonly material?: string; readonly own?: string; /** an addition: the sentence it goes after (0: first) */ readonly after?: number; readonly ownParagraph?: boolean } = {}, earlier: Earlier = {}): Promise<SurgicalResult> {
   const targets = fixTargets(text, ids, instruction, given.material ?? '');
   const retried = targets.filter((t) => triedOn(t.text, earlier.tried).length).flatMap((t) => t.sentenceIds);
   const replies: { id: number; text: string }[] = []; const work: { delimited: boolean; outside?: string }[] = [];
@@ -285,7 +287,7 @@ export async function fixSpans(client: InferenceClient, budget: Budget, text: st
       // AN ADDITION IS PLACED BY CODE beside the passage, which is never the writer's to write again
       const placed = (reply: string): string | null => {
         if (given.after === undefined) return reply.trim() ? reply : null;
-        const b = besideAnchor(t.text, reply, given.after); added = b?.added ?? added; return b ? b.text : null;
+        const b = besideAnchor(t.text, reply, given.after, given.ownParagraph); added = b?.added ?? added; return b ? b.text : null;
       };
       let whole = placed(f.text);
       if (whole === null && given.after !== undefined) { reverted.push({ id: t.id, kind: 'CUT', lost: ['nothing: the writer wrote no sentence to add'] }); continue; }
