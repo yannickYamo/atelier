@@ -436,7 +436,7 @@ describe('a run through the binary, written the direct way', () => {
     // the closing checks take minutes on a long piece: the engine says the wait on its other stream (atelier invoke, an
     // agent), never in the piece; atelier run keeps its own stream to the outcome
     const engine = both('invoke', '--skill', 'posts', 'Compare Logseq and Craft for my notes.', '--with', 'notes=notes.md', ...BACKEND());
-    expect(engine.err).toContain('(checking the piece against what you gave, and its names and figures)');
+    expect(engine.err).toContain('~ reading the piece against what you gave');
     expect(engine.out).not.toContain('(checking the piece');
     expect(r.err).not.toContain('(checking the piece');
     const answered = both('run', 'Compare Logseq and Craft for my notes.', '--skill', 'posts', '--with', 'notes=notes.md', '--answers', 'point=a,goal=b,record=Our two shutdowns', ...BACKEND());
@@ -808,6 +808,28 @@ describe('a run through the binary, written the direct way', () => {
     for (const t of await plainSince(m2)) expect(textOf(t)).not.toContain('Check these passages against the author');
     const under = s.run('run', 'Compare Logseq and Craft from my long notes, again.', '--skill', 'posts', '--with', 'notes=long.md', '--claims', 'pattern', '--no-questions', ...BACKEND());
     expect(under.out).toContain('Said more than you told me: "I ran both for a week on the same notes."');
+  }, 180_000);
+
+  it('a figure corrected from the notes is no longer listed to check: what is listed is read on the piece as delivered', async () => {
+    await setBackend({ byTool: { emit_persona: PERSONA, emit_holds_back: { ids: [] }, __plain: [DRAFT, REVIEWED] } });
+    const s = seed(FILES, { ATELIER_CONTEXT_READER: 'scripted' });
+    expect(s.run('new', 'posts', 'write posts in my voice', '--name', 'posts', ...BACKEND()).code).toBe(0);
+    writeFileSync(join(s.proj, 'long.md'), `Notes: 42 percent of users kept both apps, in a survey.\n${'I use both for client work, and neither has lost a note of mine so far. '.repeat(9)}`);
+    const WRONG = 'A survey found that 89 percent of users kept both apps.'; const RIGHT = 'A survey found that 42 percent of users kept both apps.';
+    const piece = `${REVIEWED}\n\n${WRONG}`;
+    const ask = ['invoke', '--skill', 'posts', 'Compare Logseq and Craft from my long notes.', '--with', 'notes=long.md', '--json', '--claims', 'pattern', '--no-questions', ...BACKEND()];
+    const listed = (j: unknown): string => JSON.stringify((j as { toCheck: unknown }).toCheck);
+    // not corrected: the sentence with 89 percent is delivered, and listed to check
+    await setBackend({ byTool: { __plain: [piece, piece], emit_stronger: { found: [], notGiven: [], unsure: [] } } });
+    const left = jsonOf(s.run(...ask).out);
+    expect(left.output).toContain(WRONG);
+    expect(listed(left)).toContain('89 percent');
+    // corrected from the notes: 42 percent is delivered, and nothing about 89 percent is listed any more
+    await setBackend({ byTool: { __plain: [piece, piece], emit_stronger: { found: [{ sentence: WRONG, says: '89 percent', given: '42 percent of users kept both apps', how: 'another figure' }], notGiven: [], unsure: [] },
+      emit_mends: { fixes: [{ sentence: WRONG, as: RIGHT }] } }, when: [{ contains: RIGHT, answer: { found: [], notGiven: [], unsure: [] } }] });
+    const fixed = jsonOf(s.run('invoke', '--skill', 'posts', 'Compare Logseq and Craft from my long notes, once more.', ...ask.slice(4)).out);
+    expect(fixed.output).toContain(RIGHT); expect(fixed.output).not.toContain(WRONG);
+    expect(listed(fixed)).not.toContain('89 percent');
   }, 180_000);
 
   it('what the claim reading finds is mended once from what was given; a mend the reading still finds is put back and stays listed', async () => {

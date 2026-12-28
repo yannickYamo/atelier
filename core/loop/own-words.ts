@@ -108,7 +108,7 @@ const GIVEN_SHOWN = 12_000;
  */
 export function placesOf(text: string, sentence: string): { start: number; end: number }[] {
   const t = sentence.trim();
-  const words = t.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&'));
+  const words = t.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'));   // a hyphen is no escape in a pattern read by code point: "write-up" threw, and the reading was reported as not made
   if (!words.length) return [];
   const closed = /[.!?…:;"”'’)\]*_]$/u.test(t);
   const re = new RegExp(`(?<![\\p{L}\\p{N}])${words.join('\\s+')}${closed ? '(?![\\p{L}\\p{N}])' : '(?=[.!?…:;]|[ \\t]*(?:\\n|$))'}`, 'gu');

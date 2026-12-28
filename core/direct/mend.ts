@@ -7,6 +7,7 @@
  */
 import type { Reading } from '../inference/reading.js';
 import { figuresIn } from './facts.js';
+import { PIECE_READ_MAX } from './strength.js';
 
 export interface MendInput { readonly piece: string; readonly given: string; readonly found: readonly { readonly sentence: string; readonly says: string }[] }
 export interface Mend { readonly sentence: string; readonly as: string }
@@ -23,7 +24,7 @@ export const MEND_GIVEN: Reading<MendInput, MendReading> = {
   toolName: 'emit_mends', toolDescription: 'Each listed sentence, copied exactly, with what it becomes so it says what the notes say.',
   maxTokens: 4000, estimateUsd: 0.1,
   prompt(input) {
-    return `The notes:\n<notes>\n${input.given.slice(0, 60_000)}\n</notes>\n\nThe piece:\n<piece>\n${input.piece.slice(0, 24_000)}\n</piece>\n\nThe sentences to rewrite, each with the words that go beyond the notes:\n${input.found.map((f) => `- "${flat(f.sentence)}" (${flat(f.says)})`).join('\n')}`;
+    return `The notes:\n<notes>\n${input.given.slice(0, 60_000)}\n</notes>\n\nThe piece:\n<piece>\n${input.piece.slice(0, PIECE_READ_MAX)}\n</piece>\n\nThe sentences to rewrite, each with the words that go beyond the notes:\n${input.found.map((f) => `- "${flat(f.sentence)}" (${flat(f.says)})`).join('\n')}`;
   },
   decide(input) { return input.found.length && input.piece.trim() && input.given.trim() ? null : { fixes: [] }; },
   ground(raw, input) {

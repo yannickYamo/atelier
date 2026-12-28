@@ -236,6 +236,10 @@ export async function fix(): Promise<void> {
   } else {
     const lastPath = runFile('last-invocation.json');
     if (!existsSync(lastPath)) {
+      // a run that was stopped before it was recorded left its piece (core/state/store.ts, `Unfinished`): say where, and how to finish it
+      const built = loadSession().skillName; const at = built ? { root: DATA, skillName: built } : null;
+      if (at && store.getUnfinished(at)) die(`the last run was stopped before it finished, so there is no run to fix yet. Its piece is saved: ${store.unfinishedPath(at)}\n`
+        + '  Run the same request again: it starts from that piece and finishes its checks. Then say what was wrong:  atelier fix "<what was wrong>"');
       die('nothing to fix yet — no recorded use of a skill in this project.\n'
         + '  Use the skill first (in your host as /<name>, or: atelier invoke --skill <name> "<task>"),\n'
         + '  then say what was wrong:  atelier fix "<what was wrong>"');
@@ -248,6 +252,9 @@ export async function fix(): Promise<void> {
   if (argv.includes('--undo')) { if (!undoLast(L, lastRun)) process.exitCode = 1; return; }
   const complaint = flag('--complaint') ?? positional([]) ?? die('say what was wrong:  atelier fix "<what was wrong>"');
   let inv = store.getInvocation(L, invId) ?? die(`no invocation ${invId} for ${name}.`);
+  // A LATER RUN WAS STOPPED BEFORE IT FINISHED: this fix is about the run before it, and the person is told, with where that
+  // later piece is. Said, never refused: the earlier run is still theirs to fix.
+  if (!explicitInv) { const left = store.getUnfinished(L); if (left && left.at > inv.at) process.stderr.write(`Note: a later run ("${left.request.replace(/\s+/g, ' ').trim().slice(0, 60)}") was stopped before it finished; this fix is about the run before it. That piece is saved: ${store.unfinishedPath(L)}. Run the same request again to finish it.\n`); }
   // A RUN MARKED AS A TEST IS NOT SOMETHING TO FIX THE SKILL ON. It is a benchmark answer or a held-back case: a
   // complaint about it, mined later, would teach the skill from the work it is tested on.
   if (inv.settings?.flags.testRun) die(`run ${invId} was a test (a benchmark answer, or a held-back case run by atelier reproduce). A skill is not corrected on what it is tested with: say what was wrong about a run of your own work.`);

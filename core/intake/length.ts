@@ -328,6 +328,16 @@ export function statedBounds(s: StatedLength): readonly [number | null, number |
 
 /** How a count sits against a stated length. A word ceiling is met within a tenth over it, as a target is. */
 export function againstStated(count: number, s: StatedLength): 'met' | 'short' | 'long' {
+  const [lo, top] = heldBounds(s);
+  return lo !== null && count < lo ? 'short' : top !== null && count > top ? 'long' : 'met';
+}
+
+/**
+ * THE BOUNDS A PIECE IS HELD TO, the one rule for the check and for the writer's own count (cli/direct.ts): the stated
+ * bounds, a word ceiling met within a tenth over it. The writer is still told the stated figure. The two had differed:
+ * "at most 4,000 words" at 4,138 was met for the check and long for the writer, which then wrote the piece again.
+ */
+export function heldBounds(s: StatedLength): readonly [number | null, number | null] {
   const [lo, hi] = statedBounds(s);
-  const top = hi !== null && s.unit === 'words' && (s.kind === 'max' || s.kind === 'range') ? Math.round(hi * 1.1) : hi; return lo !== null && count < lo ? 'short' : top !== null && count > top ? 'long' : 'met';
+  return [lo, hi !== null && s.unit === 'words' && (s.kind === 'max' || s.kind === 'range') ? Math.round(hi * 1.1) : hi];
 }

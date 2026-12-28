@@ -694,6 +694,24 @@ export const getPackage = (l: StoreLayout, hash: string): StoredPackage | null =
 };
 
 /**
+ * A PIECE WRITTEN BY A RUN THAT HAS NOT FINISHED: saved the moment the draft exists and again once it is reviewed, removed
+ * when the run is recorded. A run killed while its checks ran (a driver's timeout, a closed terminal) had saved nothing:
+ * the piece was gone and `atelier fix` found no run. `key` names what the piece was written from, so the same request
+ * run again starts from this piece instead of writing another.
+ */
+export interface Unfinished { readonly key: string; readonly stage: 'draft' | 'reviewed'; readonly text: string; readonly request: string; readonly at: string }
+export const unfinishedPath = (l: StoreLayout): string => join(dirs(l).base, 'unfinished.json');
+export function getUnfinished(l: StoreLayout): Unfinished | null {
+  const p = unfinishedPath(l);
+  try { return existsSync(p) ? readJson<Unfinished>(p, { what: 'the piece of a run that did not finish' }) : null; } catch { return null; }
+}
+export function putUnfinished(l: StoreLayout, u: Unfinished): void {
+  mkdirSync(dirs(l).base, { recursive: true });
+  writeAtomic(unfinishedPath(l), JSON.stringify(u, null, 1));
+}
+export function clearUnfinished(l: StoreLayout): void { rmSync(unfinishedPath(l), { force: true }); }
+
+/**
  * Executions and complaints. Append-only, one file per id, refuse-on-overwrite.
  *
  * The refusal matters most here and is the lesson of a research harness that overwrote a FAILED run

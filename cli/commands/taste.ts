@@ -13,7 +13,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import * as store from '../../core/state/store.js';
 import type { StandardVersion } from '../../core/state/canonical-state.js';
-import { readTaste, tasteRules, describeTaste, actsAsMiss, type TasteReading } from '../../core/taste/reader.js';
+import { readTaste, tasteRules, describeTaste, actsAsMiss, tasteAllowance, type TasteReading, type ReadBounds } from '../../core/taste/reader.js';
 import { tastePermissions, calibrationQueue, statementHash, passageAround, heldBack, HOLDBACK, type TastePermissions, type OwnerLabel } from '../../core/taste/calibration.js';
 import { coverageOf, describeCoverage } from '../../core/taste/dimensions.js';
 import type { Budget, InferenceClient } from '../../core/inference/client.js';
@@ -65,12 +65,14 @@ export async function recordTaste(L: store.StoreLayout, v: StandardVersion, text
   taken: readonly TasteReading[] | null = null,
   /** false for a run marked as a test: the text is read and nothing is kept. A reading kept from a held-back case
    *  would be offered for labelling, and labels change what later runs are held to */
-  keep = true): Promise<RecordedTaste> {
+  keep = true,
+  /** how far the reading may go (core/taste/reader.ts `tasteAllowance`): the batches past it come back as not read */
+  bounds: ReadBounds = {}): Promise<RecordedTaste> {
   const model = readerModel();
   const rules = tasteRules(v);
   const permissions = tastePermissions(rules, store.readEvents(L), model);
   if (!rules.length) return { readings: [], permissions, held: false };
-  const readings = taken ?? await readTaste(readerClient(), budget, v, text, task);
+  const readings = taken ?? await readTaste(readerClient(), budget, v, text, task, null, bounds);
   const at = new Date().toISOString();
   const readingId = sha(`${v.standardVersionHash}|${sha(text)}|${at}`);
   const held = heldBack(readingId, holdbackShare());
@@ -103,8 +105,8 @@ export async function taste(): Promise<void> {
   const file = flag('--read');
   if (file) {
     if (!existsSync(file)) die(`--read: there is no file at ${file}.`);
-    const budget: Budget = { spentUsd: 0, capUsd: numericFlag('--cap', 1), maxCalls: 3 };
-    const { readings, permissions, held } = await recordTaste(L, v, readFileSync(file, 'utf8'), flag('--task') ?? null, null, budget);
+    const { budget, bounds } = tasteAllowance(v, numericFlag('--cap', 1));
+    const { readings, permissions, held } = await recordTaste(L, v, readFileSync(file, 'utf8'), flag('--task') ?? null, null, budget, null, true, bounds);
     console.log(describeTaste(readings, byId, permissions.veto, held));
     console.log(`(${budget.calls ?? 0} model call(s), $${budget.spentUsd.toFixed(3)}, reader ${model})`);
     return;

@@ -43,6 +43,13 @@ Most pieces written from notes have none or one: an empty list is the usual answ
 const ONE = { type: 'object', properties: { sentence: { type: 'string' }, says: { type: 'string' }, given: { type: 'string' }, how: { type: 'string' } }, required: ['sentence', 'says', 'given', 'how'], additionalProperties: false };
 const flat = (s: string): string => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
+/**
+ * How much of a piece the readings of a delivered piece are shown (this one, ./style.ts, ./mend.ts): 120,000 characters,
+ * some 17,000 words. It was 24,000, so the last 600 words of a 4,000-word piece were never read and the reading was
+ * recorded as made. A piece past this is said to be read in part (cli/direct.ts).
+ */
+export const PIECE_READ_MAX = 120_000;
+
 export const STRENGTH_READ: Reading<StrengthInput, StrengthReading> = {
   // v9 (27 Dec 2026): what the reader hesitated over is kept and shown, never acted on. The reader's words are unchanged: it
   // is still told no one reads that list, which is what keeps the first two lists strict. On a field piece all three things
@@ -51,7 +58,7 @@ export const STRENGTH_READ: Reading<StrengthInput, StrengthReading> = {
   system: STRENGTH_SYSTEM, schema: { type: 'object', properties: { found: { type: 'array', items: ONE }, notGiven: { type: 'array', items: ONE }, unsure: { type: 'array', items: ONE } }, required: ['found', 'notGiven', 'unsure'], additionalProperties: false },
   toolName: 'emit_stronger', toolDescription: 'Each sentence of the piece that says more than the notes do on the same point.',
   maxTokens: 3000, estimateUsd: 0.15,
-  prompt(input) { return `The notes:\n<notes>\n${input.given.slice(0, 60_000)}\n</notes>\n\nThe piece:\n<piece>\n${input.piece.slice(0, 24_000)}\n</piece>`; },
+  prompt(input) { return `The notes:\n<notes>\n${input.given.slice(0, 60_000)}\n</notes>\n\nThe piece:\n<piece>\n${input.piece.slice(0, PIECE_READ_MAX)}\n</piece>`; },
   // nothing given, or nothing written: nothing to compare
   decide(input) { return input.piece.trim() && input.given.trim() ? null : { found: [] }; },
   ground(raw, input) {

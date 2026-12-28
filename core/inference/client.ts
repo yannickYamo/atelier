@@ -96,6 +96,7 @@ export const budgetUsd = (c: InferenceCost): number => c.billingUsd ?? 0;
  */
 export function inferenceTimeoutMs(maxTokens: number, ceiling = Infinity): number {
   const time = Math.min(ceiling, Math.max(120_000, maxTokens * 60));
+  if (stopped) throw new Error(STOPPED);
   const run = activeRun.getStore();
   if (!run) return time;
   const left = run.deadline - Date.now();
@@ -303,6 +304,24 @@ export function widenInferenceLimits(atLeast: { readonly ms?: number; readonly c
 }
 
 export const hasInferenceDeadline = (): boolean => activeRun.getStore() !== undefined;
+
+/**
+ * THE RUN WAS ASKED TO STOP (a signal from whoever started it): every call in flight is ended and no new one starts, so
+ * the run goes on to what needs no model, saving what it has. A run killed at a driver's timeout had saved nothing.
+ */
+const STOPPED = 'the run was stopped';
+let stopped = false;
+const stopper = new AbortController();
+export function stopInferenceNow(): void { stopped = true; stopper.abort(new Error(STOPPED)); }
+/**
+ * A signal for ONE call that ends it when the run's deadline passes or the run is stopped, however the reply arrives.
+ * A request timeout covers the wait for a reply to begin; a reply streamed slowly past the deadline was taken whole.
+ */
+export function inferenceSignal(): AbortSignal {
+  const run = activeRun.getStore();
+  if (!run) return stopper.signal;
+  return AbortSignal.any([stopper.signal, AbortSignal.timeout(Math.max(1, run.deadline - Date.now()))]);
+}
 
 export function inferenceLimits() {
   const run = activeRun.getStore();

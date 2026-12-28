@@ -222,6 +222,18 @@ export async function readTaste(client: InferenceClient, budget: Budget, v: Stan
   });
 }
 
+/** The calls a whole reading of this standard takes: one to decide which rules apply, and two for every batch (each is read twice). */
+export const tasteCallsFor = (v: StandardVersion): number => 1 + 2 * Math.ceil(tasteRules(v).length / READ_BATCH);
+/**
+ * The budget and bounds of one reading. With no limit asked, the reading gets the calls it needs. With one asked, it is
+ * kept: one call stays for the applicability read, the batches the rest cannot hold are returned as not read, and nothing throws.
+ */
+export const tasteAllowance = (v: StandardVersion, capUsd: number, asked: number | null = null): { budget: Budget; bounds: ReadBounds } => {
+  const calls = Math.max(1, asked ?? tasteCallsFor(v));
+  // with no limit asked, one call to spare: a connection dropped once is tried again, and is not the end of the reading
+  return { budget: { spentUsd: 0, capUsd, maxCalls: asked === null ? calls + 1 : calls }, bounds: { maxCalls: Math.max(0, calls - 1) } };
+};
+
 /** How many rules a set of readings read: everything but what was not applicable or not read. */
 export const readCoverage = (readings: readonly TasteReading[]): { read: number; of: number; notRead: number } => {
   const of = readings.filter((r) => r.verdict !== 'NOT_APPLICABLE').length;

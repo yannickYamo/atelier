@@ -23,7 +23,7 @@
 // anyway. Nothing in the contract had to change to say that.
 
 import type { InferenceClient, InferenceRequest, InferenceResult, InferenceTermination } from '../core/inference/client.js';
-import { budgetUsd, inferenceTimeoutMs, GenerationIncomplete, recordDiscardedUsage, ModelUnavailable, isUnknownModel } from '../core/inference/client.js';
+import { budgetUsd, inferenceTimeoutMs, inferenceSignal, GenerationIncomplete, recordDiscardedUsage, ModelUnavailable, isUnknownModel } from '../core/inference/client.js';
 import { OPENAI_COMPATIBLE_PRICING, costOf, isLocalBackend, priceFor, type Pricing } from './pricing.js';
 import { accountRefusal } from './anthropic.js';
 import { traceCall } from '../core/state/trace.js';
@@ -312,6 +312,9 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
     // A local model on modest hardware is slow rather than broken, so the default is generous and
     // scales with what was asked for. `fetch` alone would hang forever.
     const t = setTimeout(() => { ac.abort(); }, inferenceTimeoutMs(maxTokens, this.cfg.timeoutMs ?? 180_000));
+    // the run's deadline and a stop asked of the run end the call too, the reading of its body included
+    const ends = inferenceSignal(); const end = (): void => { ac.abort(); };
+    if (ends.aborted) end(); else ends.addEventListener('abort', end, { once: true });
     let r: Response;
     try {
       r = await fetch(url, {
@@ -323,7 +326,7 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
       const why = (e as Error).name === 'AbortError' ? 'it timed out' : (e as Error).message;
       // `cause` keeps the original. Without it a DNS failure, a refused connection and a bad TLS
       // handshake all read as the same sentence, and the one detail that identifies which is lost.
-      clearTimeout(t);
+      clearTimeout(t); ends.removeEventListener('abort', end);
       throw new Error(`could not reach ${this.backend} at ${url}: ${why}`, { cause: e });
     }
 
@@ -349,6 +352,6 @@ export class OpenAICompatibleInferenceClient implements InferenceClient {
           { status: r.status, retryAfter: r.headers.get('retry-after') });
       }
       return await r.json() as ChatResponse;
-    } finally { clearTimeout(t); }
+    } finally { clearTimeout(t); ends.removeEventListener('abort', end); }
   }
 }

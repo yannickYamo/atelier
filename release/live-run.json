@@ -1,10 +1,10 @@
 {
  "schema": 1,
- "commit": "52d064d12f45f6115b2dd753d63cb7838973c564",
+ "commit": "2d9d591faee197440598b7ff4242adc3f4fb5140",
  "dirty": false,
- "at": "2026-12-28T05:08:18.580Z",
+ "at": "2026-12-28T21:34:40.261Z",
  "node": "v22.22.0",
- "version": "1.2.1",
+ "version": "1.2.2",
  "scripted": false,
  "pass": true,
  "scenarios": [

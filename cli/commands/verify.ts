@@ -40,7 +40,7 @@ import { checkClass } from '../../core/observers/doc-class.js';
 import { grammarListed, toCheckList } from '../../core/observers/grammar.js';
 import { DATA, argv, flag, positional, assertSkillName, boundMaterial, numericFlag, clientAndBinding, assertReachable } from '../runtime.js';
 import type { InferenceClient } from '../../core/inference/client.js';
-import { describeTaste, vetoMisses, actsAsMiss } from '../../core/taste/reader.js';
+import { describeTaste, vetoMisses, actsAsMiss, tasteAllowance } from '../../core/taste/reader.js';
 import { recordTaste, readerModel } from './taste.js';
 import { certificateFor, tasteStandingFor, claimStandingOf, recordHead } from '../../core/eval/certificate.js';
 import { recordForText, spansByEntry } from '../eval-run.js';
@@ -170,9 +170,10 @@ export async function verify(): Promise<void> {
   let taste: { text: string; failed: boolean; verdicts: unknown[] } | null = null;
   let tasteRead: { requirementId: string; verdict: string; quote?: string; why: string; acts: boolean }[] | undefined;
   if (argv.includes('--taste')) {
-    const budget = { spentUsd: 0, capUsd: numericFlag('--cap', 1), maxCalls: 3 };
+    // the reading gets the calls its rules need (it had three, whatever their number: past twelve rules it stopped unread); --max-calls is kept, and what it cannot hold is said as not read
+    const { budget, bounds } = tasteAllowance(v, numericFlag('--cap', 1), flag('--max-calls') === undefined ? null : numericFlag('--max-calls', 4));
     try {
-      const { readings, permissions, held } = await recordTaste(L, v, text, flag('--task') ?? null, null, budget);
+      const { readings, permissions, held } = await recordTaste(L, v, text, flag('--task') ?? null, null, budget, null, true, bounds);
       tasteRead = readings.map((r) => ({ requirementId: r.requirementId, verdict: r.verdict, ...(r.quote ? { quote: r.quote } : {}), why: r.why, acts: permissions.veto.has(r.key) }));
       taste = { text: describeTaste(readings, new Map(v.requirements.map((r) => [r.requirementId, r])), permissions.veto, held),
         // A miss on a rule where the reader holds VETO fails the check, as a broken REQUIRED rule does.
