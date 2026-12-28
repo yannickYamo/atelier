@@ -1,18 +1,18 @@
 # Atelier
 
-Atelier learns what good writing means to you from the pieces you admire, your own or a writer's you want to sound like, then writes new ones that way. Before it writes a word, it asks what you believe, and builds the piece on your answer. After, it reads the piece against your notes, so you know what you're signing.
+**Atelier turns your best writing into a reusable skill for your AI agent.** Give it a few examples and your notes for the next piece. It learns how you write, asks about the points your notes leave open and drafts in your voice. Before you publish, it flags claims it can’t trace to your notes or answers.
 
-The promise: a piece you can publish after light edits, at most two rounds of `atelier fix`. That holds for a post every week, and for the one piece that matters: an application, a launch memo, a letter to the board.
+Whether you’re writing a weekly newsletter or a letter to the board, our promise is a draft you can publish with light edits and **no more than two rounds of `atelier fix`**.
 
 [![CI](https://github.com/yannickYamo/atelier/actions/workflows/ci.yml/badge.svg)](https://github.com/yannickYamo/atelier/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](package.json)
 
-<p align="center"><img src="docs/how-it-works.svg" alt="Your best work goes in. Atelier learns your taste and shows each habit beside a sentence of yours. It writes every new piece in your voice, for that request. It reads each piece before you do: made-up facts flagged, copied passages caught." width="100%"></p>
+<p align="center"><img src="docs/how-it-works.svg" alt="Atelier identifies writing habits in your examples, drafts from your notes and flags unsupported details and copied passages for review." width="100%"></p>
 
 ## What it's like
 
-Say you have six engineering posts you're happy with. Here they are: the six sample posts in [examples/blog](examples/blog). You build a skill from them:
+Suppose you have six engineering posts you’d happily publish again. Put them in a folder called `posts` and use `atelier new` to turn them into a writing skill. This example uses the [six sample posts](examples/blog) included with Atelier.
 
 ```text
 $ atelier new ./posts "blog posts like these" --name posts
@@ -33,11 +33,11 @@ Engineering blog posts, to share what one team changed and what it learned.
 "posts" is ready.
 ```
 
-Each habit comes with a sentence of yours, so you can see where it came from. If the last line is wrong, type it the way you'd say it.
+Atelier shows you the sentence behind each observation. You can accept its description of what the posts are for or write your own.
 
-The pieces don't have to be yours. Six essays by a writer you admire, or your company's best pages, work the same way. Atelier learns how they write, and a passage lifted from them is caught, so you sound like them without copying them.
+You can also use your company’s best articles or essays by a writer you admire. Atelier uses them as examples of how to write and checks new drafts for passages copied from them.
 
-Now you want a post. You have a page of notes about flaky tests (ours aren't in the repo; any page of your own works the same way):
+For your next post, suppose you’ve collected notes on why your team stopped letting flaky tests block merges. Save them in `notes.md`. Here’s an excerpt from the session.
 
 ```text
 $ atelier run "A post on how we stopped flaky tests from blocking merges, for other engineering teams" --with notes=notes.md
@@ -72,52 +72,54 @@ people went back to reading it.
 Not right? atelier fix "<what was wrong>"
 ```
 
-That's a run, shortened. The first question matters most: it makes you decide what you think before a word is written, the way a good editor would. The whole piece grows from that choice. Atelier asked three things: what you think, a moment only you lived that shows it, and who it's for. Your first answer was too thin to write from, so it asked once more. It asks only what your notes don't already say, and never something it can decide itself, like how to open or what order to use. Press Enter and you get the suggestion.
+The first question changes the story. A post about flaky tests could walk readers through the team’s quarantine policy. Here, the author chose to explain the cost of rerunning tests until they passed. Engineers stopped reading failures, and a real outage went unnoticed for a day.
 
-Your story is the one question with no suggestion, because a model can't know what you lived. Skip it and the piece makes its point from your notes, with no "I once…" made up for you. Not every piece needs one: an opinion or a statement of values can be written from the point alone. One line under the piece tells you:
+Atelier offers a few angles to choose from, but it leaves **Your story** for you to answer. When the author mentioned the outage, Atelier asked for a detail that would help readers understand the scale of the problem. That’s how the figure of 2.3 reruns per merged pull request made it into the post. If you skip the question, you can add a personal example later.
 
 ```text
 No story of yours in this one. Add one: atelier fix "add the time I…"
 ```
 
-The piece is in the voice of your six posts. It uses only figures from your notes and your answer. If a sentence holds a name or a figure you never gave, it's quoted under the piece:
+After the draft, Atelier highlights specific sentences for review. Here’s what you might see if a number appears in the draft but nowhere in your notes or answers.
 
 ```text
 Check: "I am not going to claim the 7 are fine." (not in your notes)
 ```
 
-Your story and your notes stay the way you gave them. If a sentence says more than you did, it's quoted too:
+A sentence can also overstate what happened. In the example above, the author described a single day. This sentence extends it to a month.
 
 ```text
 Said more than you told me: "For a month, nobody looked at a red build."
 ```
 
-And where it put something of yours in other words and isn't sure the meaning held, you see both:
+When a paraphrase may have changed your meaning, Atelier shows the two versions together.
 
 ```text
 To check: "Most teams never read a red build again." (you gave: "nobody looked")
 ```
 
-So when a line sounds wrong, you can tell where it came from: your notes, your answers or the model. The other side of that: Atelier checks the piece against your notes, not the notes themselves. A claim or a turn of phrase you put there is treated as yours.
+You can see what to question without rereading every line of your notes. You still need to check the notes themselves. If the dashboard figure was wrong, Atelier has no independent way to know.
 
-Don't like something? Say it in your own words: `atelier fix "open on the 2.3 re-runs"`. Only the sentences you mean change, and `atelier fix --undo` takes the last one back. Add `--always` and you never say it again: every later piece is written that way.
+Try `atelier fix "open on the 2.3 re-runs"` to change the opening. Atelier shows the edits and tells you if the request required a full rewrite. Use `atelier fix --undo` to go back. Add `--always` to a correction you want the skill to apply to future drafts.
 
 ## Why this exists
 
 A team’s writing standards are often easier to spot in finished work than to describe in a prompt. They show up in how you open a piece, what you cut and what you’d never say.
 
-The other problem is trust. A draft can sound like you and still include a survey, a figure or a story that never appeared in your notes. You're the one who signs it, and when writing gets cheap, checking it becomes the hard part.
+The other problem is trust. A draft can sound like you and still include a survey, a figure or a story that never appeared in your notes. Finding that one sentence can take longer than writing the first draft.
 
-Atelier handles both. It learns the standard from finished work, so you don't have to describe it. And it reads every piece against your notes before the piece reaches you.
+You can review both in Atelier. It shows you which passages in your earlier work shaped the writing skill and which claims in the new draft need your attention.
 
 ## How it works
 
-1. **It reads your pieces.** It looks at what they all have in common: some of it countable (paragraph length, how pieces open, words you never use), some of it not (where you commit, where you hedge, how you close). It shows each habit beside a sentence of yours.
-2. **It asks what only you know.** Your point, what the piece should do, your own story (a mistake, a number you measured, a moment you changed your mind), and who reads it. At most three questions, only the ones your notes leave open. A story too thin to write from gets one follow-up. Give none and it doesn't invent one.
-3. **It writes from your own pieces.** It doesn't write from a description of your style. The writer sees your pieces of that kind whole, plus your notes, your answers and any rules you've stated. Then one review fixes only what you wouldn't write. What sits under every post but isn't your writing, like a note about the author or a subscribe box, stays out of the new piece.
-4. **It reads the piece before you do.** Every name and figure is checked against your notes and answers. A passage lifted from one of your old pieces is caught. A sentence that says more than you told, in your story or your notes, is listed. A rule you stated and require is held, and the sentence that breaks it is rewritten.
+1. **Learn from finished work.** Atelier measures patterns like paragraph length and looks for editorial choices, such as when you make a firm recommendation and when you qualify it. It shows you an example of each habit it finds.
+2. **Clarify the brief.** Atelier asks up to three questions about your point, your goal, your experience or your reader. It skips what your notes already cover. If a personal example needs more detail, it can ask one follow-up.
+3. **Draft from relevant examples.** If you ask for a postmortem, Atelier looks for other postmortems in your collection. The model reads the selected pieces in full alongside your brief, notes and rules. It then reviews the draft for wording you wouldn’t use and details your sources don’t support.
+4. **Check the draft.** Atelier looks for copied passages, unsupported names and figures, and claims that change the meaning of your notes. If a sentence turns “usually” into “always,” it can try a correction and check it again. It leaves unresolved questions for you to review.
 
-A rule you state stays in your words. No model rewords it later. Everything is recorded: what each piece was written from, what was checked and what was found.
+Atelier keeps your explicit rules in your own words. Each run records which examples it used, which checks ran and what they found.
+
+**You also decide what it learns from your edits.** Once you’ve edited the latest draft, run `atelier keep --skill posts published.md`. Atelier gives the published version priority as an example and uses your edits when reviewing future drafts.
 
 ## Try it
 
@@ -127,13 +129,15 @@ npm install && npm run build && npm link
 
 atelier new ./my-posts "blog posts like these" --name posts   # build from your pieces
 atelier run "a post on why we moved off the queue" --with notes=notes.md   # write one
-atelier fix "the opening is too abstract"   # change what you mean, nothing else
+atelier fix "the opening is too abstract"   # revise the latest piece
 atelier verify --skill posts draft.md --with notes=notes.md   # check a draft you already have
 ```
 
-You need Node 22 or later and an `ANTHROPIC_API_KEY`, or any OpenAI-compatible backend. `atelier check` tests the key before anything is spent. Already have a draft, yours, a teammate's or an agent's? `atelier verify` holds it to the same rules and reads its names and figures against your notes. Got a written method, like "open with the decision, give the cost in the second paragraph"? Add `--method method.md` and each step becomes a rule.
+You need Node 22 or later and an `ANTHROPIC_API_KEY` or an OpenAI-compatible backend. Run `atelier check` to test the connection. If you have a written method, such as “open with the decision and give the cost in the second paragraph,” pass `--method method.md` to `atelier new`.
 
-**In Claude Code.** The build installs it as a Claude Code skill. Ask for a piece the way you'd ask a colleague:
+**Already have a draft?** Use `atelier run "Tighten this post for engineering leads" --with draft=draft.md` to revise it. Atelier asks the writer to preserve your argument and its order unless you request a change. The run record shows how many original sentences survived unchanged and whether they kept their order. Use `atelier verify` if you only want a review.
+
+**In Claude Code.** Once you’ve built the skill, you can ask for a post directly in Claude Code.
 
 ```text
 > /posts a post on how we cut CI from 22 to 9 minutes, for other platform teams. Notes in ci-notes.md
@@ -146,39 +150,39 @@ No writing of your own to try it on? [examples/blog](examples/blog) has six samp
 ## Questions you might have
 
 **How is this different from pasting my posts into Claude or ChatGPT?**
-In our latest tests, judges preferred Atelier's piece to pasting your posts with the brief and your notes, then a review: 11 to 3 on voice across four writers and 21 briefs, with 7 too close to call. On an earlier version, on one blog, it was level. Either way, here's what pasting doesn't give you: the questions before the draft, the check of every figure against your notes, your rules checked on every piece, fixes that change only the sentences you mean, and the same standard every time, for anyone on your team.
+The difference shows up the next time you write. Atelier can reuse your published edits, ask about gaps in the new brief and check the draft against rules you’ve already set. In our [November tests](#how-it-compares), a model judge preferred Atelier’s draft for voice on 11 briefs and the version written by pasting examples and reviewing once on 3. The other 7 decisions were split.
 
 **Isn't this just a good system prompt?**
-A prompt can only ask for what you can put into words, and the model may or may not follow it. Atelier reads your standard off your finished pieces, including the parts you never said out loud. It shows you each habit with your sentence, writes from the pieces themselves, and checks the parts that can be counted.
+A prompt works well when you can describe exactly what you want. You might never think to specify that you open incident reports with the cost of the failure. Atelier can pick up that habit from your previous reports and show you the sentences it learned from.
 
 **How is it different from a prompt optimiser like DSPy or GEPA?**
-An optimiser changes the prompt until a score goes up. It needs a score, and it can quietly break anything the score doesn't measure. Atelier works on the score itself: it learns your standard from your work and holds it fixed. A rule you state is never reworded by a model, and a check a model writes doesn't get to block anything until it has passed on your own examples.
+DSPy and GEPA can optimise a prompt against a score you define. Atelier helps you decide what to measure in the first place. It proposes rules from your examples, keeps your explicit rules in your words and tests generated checks against your work before they can block a draft.
 
 **And from an LLM judge?**
-A judge gives a draft a 7 out of 10 against its own idea of good, which is everyone's average. Atelier names the sentence and the rule it broke, or the figure that isn't in your notes.
+An LLM judge can score the draft against a rubric. Atelier also points you to the specific sentence and the source behind a concern. If a draft says “all customers” and your notes say “pilot customers,” the review can show you both versions.
 
 **Does it take out the AI sound?**
-A lot of it, by holding the piece to the voice it learned. The moves that mark text as machine-written (announcing an insight others miss, "that's the whole game", a verdict by contrast as the opening line) are checked on every piece. Habits like "isn't X, it's Y" or em dashes are held to the rate of the pieces you gave, and the writer is told that rate before it starts. It doesn't know every pattern, so one can still get through, a "no longer X but Y" for instance. Spot one and `atelier tells --skill posts --add "<phrase>"` has it looked for in every later piece.
+Atelier checks for common patterns in AI writing, including stock phrases like “that’s the whole game.” It also looks at how often you use devices such as em dashes in your own work. If there’s a phrase you keep editing out, add it with `atelier tells --skill posts --add "<phrase>"` so Atelier checks for it in future drafts.
 
 **Does it make things up?**
-It can. Every model can. Atelier doesn't claim to stop that. What it does is catch it: in testing, it caught 46 of 46 planted inventions. It also flagged about one clean draft in five, so a flagged line is something to look at, not a verdict. Its pieces also hold fewer details that aren't in your notes: about a third fewer than pasting with a review. A claim made stronger in true words, like "always" where you said "usually", is listed under the piece, whether it stretches your story or your notes. That reading is good, not complete: a forecast or an "if" sentence can slip by. A one-line request with no notes gives it nothing to compare with.
+It can. In a blind test, Atelier caught all 46 invented details we planted. It also flagged 9 of 48 clean drafts. In a separate test across 11 briefs, we found **35% fewer details unsupported by the notes** in Atelier’s drafts than in drafts written by pasting the examples and reviewing once (52 versus 80, using the same checker). Forecasts and hypothetical claims can still slip through.
 
 **What does it cost?**
-A piece takes about 3 minutes and $0.40 to $0.50 on Claude, paid to your own model provider. Giving your story is the higher end: it adds the read that holds the piece to what you told. `atelier check` tests your key before anything is spent.
+On Claude, a typical piece takes about three minutes and costs $0.40 to $0.50. You pay your model provider directly. Checking a personal story against your account adds a review step. Use `--cap` to set a budget.
 
 **Where does my writing go?**
-To the model provider you set up, and nowhere else. No account, no telemetry. Everything Atelier keeps is in `~/.atelier`.
+Atelier sends your writing to the model provider you configure. It stores run records in `~/.atelier` by default and installs the skill in your project. There’s no Atelier account or telemetry.
 
 **What kinds of writing does it suit?**
-- Creators: your newsletter or post in your rhythm, with every figure checked against your notes.
-- PMs: memos and updates in your voice, with every figure checked against your notes.
-- PMMs: the house voice on every piece, with every name and figure traced to your notes.
-- Engineers who write: posts and explainers that sound like you, with anything not in your notes pointed out.
+- **Newsletter writers** can turn a week of notes into an issue that reads like the rest of the series.
+- **Product managers** can turn research notes into an update that distinguishes what customers said from what the team inferred.
+- **Product marketers** can use past launches as examples and check a new announcement against the release notes.
+- **Engineers** can turn an incident timeline into a postmortem and check the figures against their notes.
 
-An agency can keep one skill per client, a content team one per voice. Decision documents (PRDs, strategy) are partly covered: Atelier keeps their voice and checks their facts, but it doesn't make the call better. See [EVALS](EVALS.md).
+An agency can keep one skill per client, a content team one per voice. For strategy documents and PRDs, use Atelier to explain a decision you’ve made. The [evaluations](EVALS.md) cover where it helps and where it falls short.
 
 **Do I still need to read it?**
-Yes. You still sign it. Atelier moves your judgement earlier, into the standard, and points you at the few lines that need you. The bar it is built to: a piece you can publish after light edits, at most two rounds of `atelier fix`. It does not make an editor's calls: a reference that is unclear, a line that falls flat or three sentences that open on the same word are yours to catch.
+Yes. Atelier can flag a number that’s missing from your notes. You’re still the best judge of whether the argument is convincing, the reader has enough context and the conclusion is worth acting on.
 
 ## How it compares
 
@@ -192,22 +196,24 @@ Yes. You still sign it. Atelier moves your judgement earlier, into the standard,
 | **Pasting your posts** (Oct 2026, earlier version) | Level: 6 won, 12 tied, 7 lost | Same 25 briefs |
 | **Pasting your posts, then one review** (Oct 2026, earlier version) | Behind: 4 won, 11 tied, 10 lost | Same 25 briefs |
 | **GEPA and SkillOpt** (prompt and skill optimisers) | On 30 contract clauses, no Atelier answer broke a counted rule. GEPA broke one in 7% of answers, SkillOpt in 17%, the bare model in 23%. Across three kinds of writing, Atelier broke fewer rules in 5 of 6 comparisons | Development run, 5 Oct 2026, on an earlier version. The optimisers had small budgets and searched on Atelier's own rule score. A fair-budget run hasn't been made |
-| **A hand-written skill** | 31% of answers broke a counted rule, against 76%. On code review, 10% against 95% | Development run, 5 Oct 2026, one author per kind of writing |
+| **A hand-written skill** | 31% of Atelier’s answers broke a counted rule, compared with 76% for the hand-written skill. On code review, the rates were 10% and 95% respectively. | Development run, 5 Oct 2026, one author per kind of writing |
 | **Invented facts** | 46 of 46 planted inventions caught. About 1 clean draft in 5 was also flagged | Drafts the check had never seen |
 
-The honest summary: in our latest tests Atelier writes better than pasting your posts with a careful brief and a review, and far better than the bare model. These are model judges, not yet people. Its other edge is that every piece is checked against your notes and your rules.
+The most useful design feedback came from testing the questions themselves. On 10 briefs, the model judge preferred the drafts with the author’s answers for publication, 6 to 3, with one split decision. For voice, it preferred the drafts without answers, 5 to 3, with two splits. We used that finding to change the instructions we give the model. The author’s answers guide the argument, while their published work guides the structure and rhythm.
 
-[How Atelier compares](docs/COMPARISON.md) sets it beside the tools people reach for (skill-creator, DSPy, SkillOpt, GEPA, darwin-skill) and says why an optimiser alone isn't enough for writing. In one line: those tools need a score someone already wrote. Atelier does the step those tools assume is already done: it learns what good means for you, from your own work.
+[How Atelier compares](docs/COMPARISON.md) explains where skill-creator, DSPy, SkillOpt, GEPA and darwin-skill fit into a writing workflow.
 
 ## Where it's going
 
-Today it writes from your standard, and `atelier verify` already checks anyone's draft against it, a teammate's or an agent's. It reads whole claims, not only names and figures. Next that reaches any draft a team hands it, so they know what to fix. After that, the same standard can judge which model writes best for you.
+Today, `atelier verify` checks drafts from teammates and agents against your rules and flags names and figures it can’t trace to your notes. Next, I want to extend the review of whole claims to those drafts. If a launch email says a feature is available and the roadmap says it’s planned, the reviewer should see both sentences together.
 
-Writing is the first craft it learned, not the last. An expert isn't defined by how their output looks. It's defined by why they decide what they decide: which number they question, what they cut, when they push back. That judgement rarely makes it into the written procedure. Atelier is learning that part. The point question is where it starts: it already draws out what you believe before anything is written.
+I also want teams to compare models on their own work. Give each model the same incident notes and ask for a postmortem. Which one preserved the uncertainty around the cause? Which one needed the fewest edits before the team would publish it?
+
+Writing is where I’m starting. The longer-term question is how much of an expert’s judgment software can learn from the decisions they make every day, including which numbers they challenge and when they ask for more evidence.
 
 ## Why I built it
 
-I was signing agent-written drafts I hadn't fully read. The responsibility didn't shrink when the typing did. It moved, from writing the sentence to signing for it. Atelier is there so that signature means something again.
+I built Atelier because I caught myself signing off on AI drafts I hadn’t fully read. I wanted an editor that would ask what I meant before writing, show me where the draft took liberties and remember the corrections I made before publishing.
 
 ## More
 
