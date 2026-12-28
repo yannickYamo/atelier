@@ -1,6 +1,6 @@
 # Atelier
 
-Atelier learns what good writing means to you from the pieces you admire, your own or a writer's you want to sound like, then writes new ones that way. Before it writes a word, it makes you decide what you think. After, it reads the piece against your notes, so you know what you're signing.
+Atelier learns what good writing means to you from the pieces you admire, your own or a writer's you want to sound like, then writes new ones that way. Before it writes a word, it asks what you believe, and builds the piece on your answer. After, it reads the piece against your notes, so you know what you're signing.
 
 The promise: a piece you can publish after light edits, at most two rounds of `atelier fix`. That holds for a post every week, and for the one piece that matters: an application, a launch memo, a letter to the board.
 
@@ -158,7 +158,7 @@ An optimiser changes the prompt until a score goes up. It needs a score, and it 
 A judge gives a draft a 7 out of 10 against its own idea of good, which is everyone's average. Atelier names the sentence and the rule it broke, or the figure that isn't in your notes.
 
 **Does it take out the AI sound?**
-Most of it, by holding the piece to the voice it learned. The moves that mark text as machine-written (announcing an insight others miss, "that's the whole game", a verdict by contrast as the opening line) are checked on every piece. Habits like "isn't X, it's Y" or em dashes are held to the rate of the pieces you gave: if you never write them, neither does it. It doesn't know every pattern, so one can still get through, a "no longer X but Y" for instance. Spot one and `atelier tells --skill posts --add "<phrase>"` keeps it out from then on.
+A lot of it, by holding the piece to the voice it learned. The moves that mark text as machine-written (announcing an insight others miss, "that's the whole game", a verdict by contrast as the opening line) are checked on every piece. Habits like "isn't X, it's Y" or em dashes are held to the rate of the pieces you gave, and the writer is told that rate before it starts. It doesn't know every pattern, so one can still get through, a "no longer X but Y" for instance. Spot one and `atelier tells --skill posts --add "<phrase>"` has it looked for in every later piece.
 
 **Does it make things up?**
 It can. Every model can. Atelier doesn't claim to stop that. What it does is catch it: in testing, it caught 46 of 46 planted inventions. It also flagged about one clean draft in five, so a flagged line is something to look at, not a verdict. Its pieces also hold fewer details that aren't in your notes: about a third fewer than pasting with a review. A claim made stronger in true words, like "always" where you said "usually", is listed under the piece, whether it stretches your story or your notes. That reading is good, not complete: a forecast or an "if" sentence can slip by. A one-line request with no notes gives it nothing to compare with.
