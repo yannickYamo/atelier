@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The writer is pointed at the author's comparisons, as it is at their pace: where their pieces make a hard point plain with a comparison of their own, the new piece does the same for its subject, as often as they do and no more, and never with one of theirs. Read blind on six pieces a side, the comparisons of the writer's own making went from 8 to 15 and the whole count did not move (24 and 23); it is still about half the author's. No rate is set and no model call is added.
+
 ## [1.2.2] - 2026-12-28
 
 - A piece is saved the moment it is drafted, and again once it is reviewed. A run stopped before its checks finish (a script's timeout, a closed terminal) leaves it on disk and says where. The same request run again starts from that piece and writes no new draft; `atelier fix` says so where the stopped run is the only one.
