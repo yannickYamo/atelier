@@ -17,6 +17,9 @@ describe('what the writer is told the pieces are for', () => {
     const s = piecesBlock(pieces, true);
     expect(s).toContain('They are written the way the new piece should be written: how they open, how they argue and move, how they close, their words and their pace.');
     expect(s).toContain('Where they differ in how they are built, follow the first.');
+    // their comparisons are pointed at, never counted: as often as they do, new ones, never theirs
+    expect(s).toContain('with a comparison of their own making, do the same where this piece has one, as often as they do and no more: a new comparison');
+    expect(s).not.toMatch(/comparisons? (a|per|every) (piece|thousand|section)/);
     const all = `${s}\n${taskBlock({ material: [], task: 't', draft: 'A draft.', intent: INTENT_HEAD })}`;
     for (const gone of ['for voice', 'keep the source draft', 'keep the structure of a supplied draft', 'Study their words']) expect(all).not.toContain(gone);
   });

@@ -76,8 +76,9 @@ const HELD = {
 // 27 Dec 2026 (the owner's go, after the retest): +17 lines and +9 on verify's side, no new reading. What the claim reading hesitated over is kept and shown beside the notes' words (code had discarded it, and with it everything an editor then caught by hand); a rule not met quotes the passage found.
 // 27 Dec 2026 (the owner's go, release 1.2.1): +3 lines and +6 on verify's side, no new reading. A claim reader that fails during a check says the failure alone; its standing stays with the full account.
 // 28 Dec 2026 (the owner's go, release 1.2.2, after a field run of a 4,000-word piece): +123 lines and +83 on verify's side, no new reading. The piece is saved as drafted and as reviewed and a stopped run starts from it; what a run is doing is shown as it happens; a call ends at the run's deadline; the judgement reading gets the calls its rules need; one rule for a stated length.
-  'cli/direct.ts': { files: 148, lines: 35624 },
-  'cli/commands/verify.ts': { files: 123, lines: 30909 },
+// 2 Jan 2027 (the owner's go): +8 lines on each side, no new reading and no model call. One sentence to the writer on the author's comparisons (core/direct/prompt.ts), with the blind reading that led to it.
+  'cli/direct.ts': { files: 148, lines: 35632 },
+  'cli/commands/verify.ts': { files: 123, lines: 30917 },
 } as const;
 const READINGS_HELD = 43;
 

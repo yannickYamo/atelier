@@ -24,12 +24,20 @@ export interface DirectInput {
   readonly edits?: readonly { readonly before: string; readonly after: string }[];
 }
 
+/**
+ * THE AUTHOR'S COMPARISONS, POINTED AT, NEVER COUNTED. Read blind (1 Jan 2027, six guides of one author and twelve pieces
+ * written from them), the pieces carried the author's humour at their rate and about half their comparisons (1.7 for
+ * 3.1 in a thousand words; those of the writer's own making 0.6 for 1.1). The pieces already show the habit; the writer
+ * is told to look at it, as it is told to look at their pace. No rate: an author who makes none is given none.
+ */
+export const COMPARISONS_NOTE = 'Where they make a hard point plain with a comparison of their own making, do the same where this piece has one, as often as they do and no more: a new comparison, drawn from this subject or its reader\'s world, never one of theirs.';
+
 /** The pieces, whole, as the writer and the review read them. */
 export function piecesBlock(pieces: readonly Piece[], ranked = false): string {
   // THE PIECES DECIDE HOW THE NEW PIECE IS BUILT. Told they were "for voice", with the task and a draft given the
   // structure, the writer's own habits came back (more headings, more short sentences than the author's) and the voice
   // lead over pasting the pieces was lost (a study of 11 Dec; with these words back, the pieces anchored 20 runs of 21).
-  return `You are writing a new piece in the voice of the author of the pieces below. They are written the way the new piece should be written: how they open, how they argue and move, how they close, their words and their pace.
+  return `You are writing a new piece in the voice of the author of the pieces below. They are written the way the new piece should be written: how they open, how they argue and move, how they close, their words and their pace. ${COMPARISONS_NOTE}
 
 ${ranked ? "The pieces are in order of fit: the first are the nearest to this kind of piece and its reader. Where they differ in how they are built, follow the first.\n\n" : ""}${pieces.map((p, i) => `<piece n="${i + 1}"${p.request ? ` request="${p.request.replace(/"/g, "'").replace(/\s+/g, ' ').slice(0, 400)}"` : ''}>\n${p.text}\n</piece>`).join('\n\n')}`;
 }
